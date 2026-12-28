@@ -1,0 +1,23 @@
+# Generated builds, images, logs, and Python bytecode
+/build/
+/build-ir/
+__pycache__/
+*.py[cod]
+
+# Local tool caches (the default caches live under /tmp)
+/blood-tools/
+/blood-toolchain/
+
+# Editor and host files
+.DS_Store
+*~
+*.swp
+*.swo
+.env
+.env.*
+!.env.example
+
+# Local disk images and release archives
+*.img
+*.zip
+*.zip.sha256

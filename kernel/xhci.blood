@@ -1,0 +1,193 @@
+// Own polled xHCI driver. Intel support is an explicit experimental build option.
+extern service Usb {
+ fn read(p: u64) -> u64 = "hw_read32"
+ fn read64(p: u64) -> u64 = "hw_read64"
+ fn byte(p: u64) -> u64 = "hw_read8"
+ fn write(p: u64,v: u64) = "hw_write32"
+ fn write64(p: u64,v: u64) = "hw_write64"
+ fn write8(p: u64,v: u64) = "hw_write8"
+ fn arena() -> u64 = "hw_xhci_arena"
+ fn pci(p: u64) -> u64 = "hw_pci_read"
+ fn pciwrite(p: u64,v: u64) = "hw_pci_write"
+ fn pause() = "hw_pause"
+ fn fence() = "hw_fence"
+}
+// BEGIN pure capability policy (also exercised without MMIO by test-xhci-caps.py).
+fn xmatch(id: u64,class: u64,intel_enabled: bool) -> bool {
+ (id==0x000d1b36 || ((id==0x7a608086 || id==0x7ae08086) && intel_enabled)) && class==0x0c0330
+}
+fn xpads(params: u64) -> u64 { ((params>>27)&31)|((params>>16)&992) }
+fn xcaps(cap: u64,params: u64,scratch: u64,dboff: u64,rtsoff: u64) -> bool {
+ let version=cap>>16;let length=cap&255;let ports=params>>24;let slots=params&255
+ version>=0x0096 && version<=0x0120 && length>=32 && ports!=0 && slots>=2 && xpads(scratch)<=32 &&
+ dboff>=32 && dboff<=64512 && rtsoff>=32 && rtsoff<=61440 && length+0x400+ports*16<=65536
+}
+// END pure capability policy.
+@overflow(wrap)
+fn xs(n: u64) -> u64 needs { Usb } { Usb.read64(Usb.arena()+n*8) }
+@overflow(wrap)
+fn xw(n: u64,v: u64) needs { Usb } { Usb.write64(Usb.arena()+n*8,v) }
+@overflow(wrap)
+fn xwait(p: u64,mask: u64,value: u64) -> bool needs { Usb } {
+ for n in 0..10000000u64 { if Usb.read(p)&mask == value { return true }; Usb.pause() }; false
+}
+@overflow(wrap)
+fn xevent() -> u64 needs { Usb } {
+ let p = Usb.arena()+12288+xs(5)*16
+ if Usb.read(p+12)&1 != xs(6) { return 0 }
+ Usb.fence()
+ let kind = (Usb.read(p+12)>>10)&63
+ let result = Usb.read(p+8)>>24
+ xw(7,Usb.read(p+12)>>24); xw(8,Usb.read64(p)); xw(9,result)
+ let index=xs(5)+1; if index==256 { index=0; xw(6,xs(6)^1) };xw(5,index)
+ Usb.write64(xs(3)+0x18,Usb.arena()+12288+index*16+8)
+ kind
+}
+@overflow(wrap)
+fn xawait(kind: u64) -> bool needs { Usb } {
+ for i in 0..10000000u64 { let event=xevent(); if event==kind && xs(8)==xs(62) { return xs(9)==1 || (kind==32 && xs(9)==13) }; Usb.pause() }; xw(63,1);false
+}
+@overflow(wrap)
+fn xtrb(ring: u64,index: u64,p: u64,status: u64,control: u64) needs { Usb } {
+ Usb.write64(ring+index*16,p);Usb.write(ring+index*16+8,status);Usb.fence();Usb.write(ring+index*16+12,control|1)
+}
+@overflow(wrap)
+fn xcmd(p: u64,status: u64,control: u64) -> bool needs { Usb } {
+ let n=xs(4); if n>=250 || xs(63)!=0 { return false };xw(62,Usb.arena()+8192+n*16);xtrb(Usb.arena()+8192,n,p,status,control);xw(4,n+1);Usb.write(xs(2),0);xawait(33)
+}
+@overflow(wrap)
+fn xcontrol(base: u64,slot: u64,setup: u64,buffer: u64,length: u64) -> bool needs { Usb } {
+ let index=Usb.read64(base+0x3f00);if index+3>=250 { return false }
+ let ring=base+8192
+ let flags=2u64<<10|64; if length!=0 { flags|=3u64<<16 }
+ xtrb(ring,index,setup,8,flags);index+=1
+ if length!=0 { xtrb(ring,index,buffer,length,3u64<<10|65536);index+=1 }
+ let direction=65536u64;if length!=0 { direction=0 }
+ xw(62,ring+index*16);xtrb(ring,index,0,0,4u64<<10|32|direction);index+=1;Usb.write64(base+0x3f00,index)
+ Usb.write(xs(2)+slot*4,1);xawait(32)
+}
+@overflow(wrap)
+fn xdevice(port: u64,speed: u64) -> bool needs { Usb } {
+ if xs(10)>=2 || speed<1 || speed>4 { return false }
+ xw(60,6);if !xcmd(0,0,9u64<<10) { return false };xw(60,7);let slot=xs(7);xw(61,slot)
+ let base=Usb.arena()+32768+xs(10)*16384;let ctx=xs(11);let input=base+2048
+ if slot==0 || slot>8 {return false}
+ for n in 0..16384u64 {Usb.write8(base+n,0)}
+ Usb.write64(Usb.arena()+4096+slot*8,base)
+ Usb.write(input+4,3);Usb.write(input+ctx,(speed<<20)|(1u64<<27));Usb.write(input+ctx+4,port<<16)
+ let packet=8u64;if speed==3 {packet=64};if speed==4 {packet=512}
+ Usb.write(input+ctx*2+4,(packet<<16)|(4u64<<3)|6);Usb.write64(input+ctx*2+8,base+8192+1);Usb.write(input+ctx*2+16,8)
+ if !xcmd(input,0,(11u64<<10)|(slot<<24)) { return false }
+ xw(60,8);if !xcontrol(base,slot,0x12000001000680,base+6144,18) { return false }
+ // Full-speed endpoint zero can advertise 8, 16, 32 or 64 bytes.
+ if speed==1 {
+ let actual=Usb.byte(base+6151);if actual!=8 && actual!=16 && actual!=32 && actual!=64 {return false}
+ if actual!=packet {
+ Usb.write(input+4,2);Usb.write(input+ctx*2+4,(actual<<16)|(4u64<<3)|6)
+ if !xcmd(input,0,(13u64<<10)|(slot<<24)) {return false}
+ }
+ }
+ xw(60,9);if !xcontrol(base,slot,0xff000002000680,base+6144,255) { return false }
+ xw(60,10);let total=Usb.byte(base+6146)|(Usb.byte(base+6147)<<8);if total>255 || total<9 {return false}
+ let pos=0u64;let protocol=0u64;let endpoint=0u64;let maxpacket=0u64;let interval=0u64;let config=Usb.byte(base+6149);let interface=0u64
+ while pos+2<=total {
+ let n=Usb.byte(base+6144+pos);let typ=Usb.byte(base+6145+pos);if n<2 || pos+n>total {return false}
+ if typ==4 && n>=9 { interface=Usb.byte(base+6144+pos+2);protocol=0;if Usb.byte(base+6144+pos+5)==3 && Usb.byte(base+6144+pos+6)==1 {protocol=Usb.byte(base+6144+pos+7)} }
+ if typ==5 && n>=7 && protocol>=1 && protocol<=2 && Usb.byte(base+6144+pos+2)&128!=0 && Usb.byte(base+6144+pos+3)&3==3 {
+ endpoint=Usb.byte(base+6144+pos+2)&15;maxpacket=Usb.byte(base+6144+pos+4)|(Usb.byte(base+6144+pos+5)<<8);interval=Usb.byte(base+6144+pos+6);break
+ };pos+=n
+ }
+ if endpoint==0 || maxpacket==0 || maxpacket>64 || interval==0 || (speed>=3 && interval>16) {return false}
+ if !xcontrol(base,slot,(config<<16)|0x900,0,0) {return false}
+ if !xcontrol(base,slot,(interface<<32)|0x0b21,0,0) {return false}
+ for n in 0..2048u64 {Usb.write8(input+n,0)}
+ let dci=endpoint*2+1;Usb.write(input+4,1|(1u64<<dci));Usb.write(input+ctx,(speed<<20)|(dci<<27));Usb.write(input+ctx+4,port<<16)
+ let exp=3u64;if speed>=3 { if interval>0 { exp=interval-1 } } else {let t=1u64;while t<interval && exp<10 {t*=2;exp+=1}}
+ Usb.write(input+ctx*(dci+1),exp<<16);Usb.write(input+ctx*(dci+1)+4,(maxpacket<<16)|(7u64<<3)|6)
+ Usb.write64(input+ctx*(dci+1)+8,base+12288+1);Usb.write(input+ctx*(dci+1)+16,maxpacket)
+ if !xcmd(input,0,(12u64<<10)|(slot<<24)) {return false}
+ let state=16+xs(10)*8;xw(state,base);xw(state+1,slot);xw(state+2,dci);xw(state+3,protocol);xw(state+4,maxpacket);xw(state+5,0);xw(state+7,1)
+ xtrb(base+12288,0,base+6400,maxpacket,1u64<<10|32);Usb.write(xs(2)+slot*4,dci);xw(10,xs(10)+1);true
+}
+@overflow(wrap)
+fn xhci_init() needs { Usb, Hw } {
+ xw(60,1);let arena=Usb.arena();for i in 0..262144u64 {Usb.write8(arena+i,0)}
+ let pci=0u64
+ for dev in 0..32u64 { for function in 0..8u64 {
+ let a=0x80000000u64|(dev<<11)|(function<<8);let id=Usb.pci(a)
+ // Intel desktop 600/700-series PCH IDs, never a vendor-only match.
+ if xmatch(id,Usb.pci(a+8)>>8,xhci_intel_enabled()) {pci=a;break}
+ };if pci!=0 {break} }
+ xw(60,2);if pci==0 {return};let bar=Usb.pci(pci+16);let mmio=bar&0xfffffff0
+ if bar&1!=0 || (bar&6!=0 && bar&6!=4) {return}
+ if bar&6==4 {mmio|=Usb.pci(pci+20)<<32}
+ if mmio==0 || mmio>=0x800000000000 || mmio+65536<mmio || mmio+65536>0x800000000000 {return}
+ provide { Hw } { map_device_mmio(mmio,65536) }
+ // Enable memory decoding before capability reads; bus mastering waits until validation.
+ let command=Usb.pci(pci+4)&65535;Usb.pciwrite(pci+4,command|2)
+ let cap=Usb.read(mmio);let length=cap&255
+ let params=Usb.read(mmio+4);let ports=params>>24;let slots=params&255
+ let dboff=Usb.read(mmio+20)&0xfffffffc;let rtsoff=Usb.read(mmio+24)&0xffffffe0
+ let hcc=Usb.read(mmio+16);let scratch=Usb.read(mmio+8)
+ let pads=xpads(scratch)
+ // This arena supports 32 scratchpads, 4 KiB pages and either context size.
+ if !xcaps(cap,params,scratch,dboff,rtsoff) {return}
+ let op=mmio+length;let runtime=mmio+rtsoff;let doorbell=mmio+dboff
+ if Usb.read(op+8)&1==0 {return}
+ // All DMA is identity-addressed, below 4 GiB, from the reserved arena.
+ if arena+262144>0x100000000 || arena&4095!=0 {return}
+ // Walk bounded extended capabilities and request BIOS ownership before reset.
+ let ext=(hcc>>16)*4;let walked=0u64
+ while ext!=0 {
+ if ext<32 || ext>65528 || walked>=256 {return}
+ let header=Usb.read(mmio+ext)
+ if header&255==1 {
+ Usb.write(mmio+ext,header|0x01000000)
+ if !xwait(mmio+ext,0x00010000,0) {return}
+ // Disable legacy SMI enables and acknowledge defined legacy status bits.
+ Usb.write(mmio+ext+4,0xe0110000)
+ }
+ let next=(header>>8)&255;if next==0 {break};ext+=next*4;walked+=1
+ }
+ xw(60,3)
+ Usb.write(op,0);if !xwait(op+4,1,1) {return};Usb.write(op,2);if !xwait(op,2,0)||!xwait(op+4,2048,0) {return}
+ xw(60,4);xw(1,op);xw(2,doorbell);xw(3,runtime+32);xw(6,1);xw(11,32);if hcc&4!=0 {xw(11,64)}
+ if pads!=0 { Usb.write64(arena+4096,arena+65536)
+ for n in 0..pads {Usb.write64(arena+65536+n*8,arena+69632+n*4096)} }
+ Usb.pciwrite(pci+4,command|6)
+ Usb.write64(op+0x30,arena+4096);Usb.write64(op+0x18,arena+8192+1);let enabled=slots;if enabled>8 {enabled=8};Usb.write(op+0x38,enabled)
+ Usb.write64(arena+16384,arena+12288);Usb.write(arena+16392,256);Usb.write(runtime+32+8,1);Usb.write64(runtime+32+16,arena+16384);Usb.write64(runtime+32+24,arena+12288)
+ Usb.write(op,1);if !xwait(op+4,1,0) {return}
+ xw(60,5)
+ for port in 1..ports+1 {let reg=op+0x400+(port-1)*16;let status=Usb.read(reg)
+ if status&1!=0 {if status&2==0 {Usb.write(reg,(status&0x0e00)|16);if !xwait(reg,16,0) {Usb.write(op,0);return}};status=Usb.read(reg);if status&3==3 {
+ xw(61,0);let ok=xdevice(port,(status>>10)&15)
+ if !ok && xs(61)!=0 {
+ // Release failed slots before reusing their DMA area. A timeout halts all USB.
+ if !xcmd(0,0,(10u64<<10)|(xs(61)<<24)) {Usb.write(op,0);return}
+ }
+ }}
+ }
+ xw(0,1)
+}
+@overflow(wrap)
+fn xhci_poll() -> u64 needs { Usb } {
+ if xs(0)==0 {return 0};if xevent()!=32 {return 0};let ptr=xs(8);let result=0u64
+ for i in 0..xs(10) {let state=16+i*8;let base=xs(state);let index=xs(state+5)
+ if ptr==base+12288+index*16 && (xs(9)==1 || xs(9)==13) {
+ if xs(state+3)==1 {let key=Usb.byte(base+6402);let old=xs(state+6);xw(state+6,key);if key!=old {
+ if key>=4 && key<=29 {result=key+93; if Usb.byte(base+6400)&34!=0 {result-=32}}
+ else if key==40 {result=13}else if key==42 {result=8}else if key==44 {result=32}
+ }} else {xw(40,Usb.read(base+6400));xw(41,xs(41)+1)}
+ index+=1;if index==255 {
+ Usb.write64(base+12288+255*16,base+12288);Usb.write(base+12288+255*16+8,0);Usb.fence();Usb.write(base+12288+255*16+12,(6u64<<10)|2|xs(state+7));index=0;xw(state+7,xs(state+7)^1)
+ };xw(state+5,index)
+ Usb.write64(base+12288+index*16,base+6400);Usb.write(base+12288+index*16+8,xs(state+4));Usb.fence();Usb.write(base+12288+index*16+12,(1u64<<10)|32|xs(state+7));Usb.write(xs(2)+xs(state+1)*4,xs(state+2))
+ }};result
+}
+@overflow(wrap)
+fn xhci_mouse_report() -> u64 needs { Usb } { xs(40) }
+@overflow(wrap)
+fn xhci_mouse_sequence() -> u64 needs { Usb } { xs(41) }
+@overflow(wrap)
+fn xhci_devices() -> u64 needs { Usb } { xs(10) }

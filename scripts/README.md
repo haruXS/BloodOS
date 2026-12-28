@@ -1,0 +1,79 @@
+# Building and testing
+
+Run from the repository root on Debian 13 (trixie), x86-64 Linux, with Python 3, GNU make, curl, CA certificates, GNU binutils, coreutils, tar, apt-get and dpkg-deb. Older distributions are not supported by the extracted trixie binaries; they use host libraries and this is not a container or a complete dependency resolver. The pinned Blood compiler requires a Haswell/Zen-or-newer CPU. Graphical regressions also require Python Pillow (`python3-pil` on Debian).
+
+```sh
+sudo apt-get install python3 python3-pil make curl ca-certificates binutils coreutils tar
+```
+
+Then:
+
+```sh
+./scripts/setup-tools.sh
+make
+make test
+./scripts/test-boot.sh 1 2 4 8 16 32
+make run
+```
+
+Tools are downloaded as Debian trixie packages and extracted under `/tmp/blood-tools/root`, without changing the host installation. `BLOOD_TOOL_CACHE` selects the download directory (keep it exported for subsequent commands); `TOOLS` (make) and `BLOOD_TOOLS` (scripts) select the extracted root. Exact packages currently resolve to LLVM 19.1.7, QEMU 10.0.13 and OVMF 2025.02. This pins tool major versions, not the Debian archive snapshot; future security package updates can change binaries. The source and build commands are reproducible, but byte-for-byte archive reproducibility requires a pinned Debian snapshot and package hashes.
+
+QEMU runs with software emulation, `q35`, `-cpu max`, 256 MiB RAM and fresh OVMF variable storage per run. A FAT boot image is rebuilt from `build/esp` for each launch. Networking is disabled. Serial stdin/stdout hosts the Blood shell. `CPUS=8 ./scripts/run-qemu.sh` selects eight virtual processors.
+
+The automated test waits for the actual shell prompt, runs `help`, `cpuinfo`, `meminfo`, two successive `smpbench` jobs, `ticks`, and `halt`, then checks firmware exit, exact AP count, ready marker, every CPU result against a separate closed-form calculation in both job epochs, TSC response and the final halt message. APs sleep with `HLT` between jobs and wake through an IPI; INIT/SIPI startup uses PIT channel 2 delays and a bounded per-AP online handshake. Logs remain in `build/logs/boot-Ncpu.log`. A 180-second per-machine deadline (`BOOT_TIMEOUT` overrides it) accounts for high CPU counts under software emulation. Each launch creates private FAT and firmware variable images in a temporary directory, allowing independent QEMU launches. Build the ESP before launching; do not rebuild its contents while a launch is copying them.
+
+`make usb-image` produces a regular 128MiB GPT/FAT32 removable-media image. The generator has a fixed workspace output and rejects symlinks/non-regular output; it accepts no device path. `make test-usb` checks primary and backup GPT CRCs, then boots that image on QEMU's xHCI USB storage controller and checks ring3 readiness. The serial trace is `build/logs/usb-boot.log`.
+
+Framebuffer checks: `CPUS=28 SCREEN_WAIT=40 python3 scripts/test-screen.py`
+uses QMP screendump with regular serial and `SERIAL_BACKEND=none`. Outputs
+`build/logs/BloodOS-screen.png` and `build/logs/BloodOS-screen-no-serial.png`.
+The original 5x7 font is rendered at 2x scale; the header survives console scrolling.
+Screen state occupies scratch offsets160..216; x2APIC selection occupies224.
+
+PCI checks: `python3 scripts/test-pci.py` injects QEMU xHCI, e1000, HDA and NVMe
+and verifies inventory alongside VGA and SATA. The Blood enumerator follows PCI
+bridges from bus0, reads configuration through CF8/CFC, and never writes device
+configuration or BARs. Vendor/device identifiers are decimal. This is inventory,
+not GPU/NVMe/network/audio/USB device driver support.
+
+`python3 scripts/test-cursor.py` boots two real QEMU instances with USB keyboard,
+USB relative mouse and `SERIAL_BACKEND=none`. It checks signed motion, all four
+clipped edges, exact framebuffer restoration after return paths, and compares
+identical console redraw/scroll sequences with the arrow outside versus inside
+the console. HID steps wait for guest state acknowledgements and each help command
+waits for its completed rendered prompt; QMP pauses the vCPU for coherent screen
+captures. It writes `build/logs/BloodOS-v0.4-screen.png` from QMP screendump.
+The original 16x24 outlined arrow saves pixels at scratch `0x9600..0x9c00`;
+position, visibility, button and event state use scratch offsets 256..296.
+
+Independent ELF regressions: `make test-elf` runs each built-in app, repeats
+`hello` to verify fresh BSS, checks fault recovery, and boots a private modified
+ESP to reject malformed magic, PHDR bounds and W+X segments. `make audit`
+includes every app ELF and checks its IR imports against the app-only ABI.
+`make test-xhci-caps` executes the actual pure capability policy in Blood VM;
+this is not a physical Intel controller test. Python Pillow is required by
+screen/cursor/demo scripts. `python3 scripts/demo-usb.py` captures the v0.4
+28-CPU USB-driven app/job demonstration; use `CPUS` to change CPU count.
+
+
+v0.5 persistence: `python3 scripts/make-data.py build/my-data.img` creates a NEW
+64 MiB seeded BloodFS GPT image (requires `build/apps/hello.elf`). It refuses an
+existing output. `DATA_IMAGE=/absolute/path/my-data.img ./scripts/run-qemu.sh`
+attaches the regular file as a dedicated NVMe disk and persists guest writes.
+The boot ESP remains separate. Keep a pristine copy if needed. `make test-storage`
+and `python3 scripts/test-storage-recovery.py` create private temporary disks;
+they never modify the distributed seed image. See [BLOODFS.md](BLOODFS.md) for
+the bounded format, commit protocol and limitations.
+
+Runtime tools: Bash/POSIX shell, Python 3, GNU make, coreutils (`truncate`, `cp`,
+`mktemp`), mtools, dosfstools, LLVM 19, QEMU and OVMF. Bootstrap also needs curl,
+tar, sha256sum, apt-get and dpkg-deb; graphical tests additionally need Pillow.
+No Python package is needed for persistence/recovery tests. Network is needed
+only to fetch build tools, not for the guest or regression tests.
+
+`validate-data.py` validates both GPT copies and the dedicated BloodFS signature
+before normal firmware launch; symlinks, devices and multiple hard links are
+rejected. The runner passes an inherited checked descriptor to QEMU. The
+`--test-only-invalid-gpt` runner option is reserved for the recovery regression:
+it accepts only owned private temporary recovery images and bypasses GPT checks
+so the guest rejection path can be exercised.

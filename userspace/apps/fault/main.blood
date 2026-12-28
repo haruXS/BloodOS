@@ -1,0 +1,5 @@
+namespace bloodos_app
+extern service Sys { fn fault() = "hw_app_fault" }
+@export("app_main")
+pub fn app_main() { provide { Sys } { Sys.fault() } }
+pub fn main() { app_main() }

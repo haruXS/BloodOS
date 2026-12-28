@@ -1,0 +1,5 @@
+Package {
+ name: "bloodos_app"
+ entry: "bloodos_app.main"
+ ffi: Ffi { symbols: ["hw_*", "app_main", "app_*"] }
+}

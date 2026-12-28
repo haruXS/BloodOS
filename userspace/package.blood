@@ -1,0 +1,5 @@
+Package {
+ name: "bloodos_user"
+ entry: "bloodos_user.main"
+ ffi: Ffi { symbols: ["hw_*", "user_main"] }
+}

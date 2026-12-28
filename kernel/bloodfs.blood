@@ -1,0 +1,137 @@
+// BloodFS v1: two checksummed metadata generations and per-file copy-on-write slots.
+// Never formats media. A dedicated GPT type and valid existing snapshot are mandatory.
+@overflow(wrap)
+fn fs_get(n:u64)->u64 needs { Hw } { Hw.r64(Hw.fsstate()+n*8) }
+@overflow(wrap)
+fn fs_set(n:u64,v:u64) needs { Hw } { Hw.w64(Hw.fsstate()+n*8,v) }
+@overflow(wrap)
+fn fs_crc(p:u64,n:u64)->u64 needs { Hw } {
+ let c=0xffffffffu64
+ for i in 0..n { c=c^Hw.r8(p+i); for b in 0..8u64 { c=if c&1!=0 { (c>>1)^0xedb88320 } else { c>>1 } } }
+ c^0xffffffff
+}
+@overflow(wrap)
+fn fs_copy(dst:u64,src:u64,n:u64) needs { Hw } { for i in 0..n { Hw.w8(dst+i,Hw.r8(src+i)) } }
+@overflow(wrap)
+fn fs_zero(p:u64,n:u64) needs { Hw } { for i in 0..n { Hw.w8(p+i,0) } }
+@overflow(wrap)
+fn fs_load(bank:u64)->bool needs { Hw } {
+ for i in 0..16u64 { if !nvme_read(fs_get(1)+bank*16+i,Hw.fsmeta()+i*512) { return false } }
+ let p=Hw.fsmeta(); let c=Hw.r32(p+24); Hw.w32(p+24,0)
+ let ok=Hw.r64(p)==0x315346444f4f4c42 && Hw.r64(p+8)==1 && fs_crc(p,8192)==c
+ Hw.w32(p+24,c); ok
+}
+@overflow(wrap)
+fn fs_init()->bool needs { Hw } {
+ fs_zero(Hw.fsstate(),512); let sectors=nvme_init(); if sectors<16384 { return false }
+ let p=Hw.fssector()
+ if !nvme_read(0,p) { return false }
+ if (Hw.r8(p+510)!=85 || Hw.r8(p+511)!=170) || Hw.r8(p+450)!=0xee || Hw.r32(p+454)!=1 || Hw.r32(p+458)!=sectors-1 { return false }
+ if !nvme_read(1,p) { return false }
+ if Hw.r64(p)!=0x5452415020494645 || Hw.r32(p+8)!=65536 || Hw.r32(p+12)!=92 || Hw.r32(p+20)!=0 || Hw.r64(p+40)!=34 || Hw.r64(p+48)!=sectors-34 || Hw.r64(p+24)!=1 || Hw.r64(p+32)!=sectors-1 || Hw.r64(p+72)!=2 || Hw.r32(p+80)!=128 || Hw.r32(p+84)!=128 { return false }
+ let crc=Hw.r32(p+16); Hw.w32(p+16,0); if fs_crc(p,92)!=crc { return false }
+ let tablecrc=Hw.r32(p+88); let disklo=Hw.r64(p+56); let diskhi=Hw.r64(p+64)
+ for i in 0..32u64 { if !nvme_read(2+i,Hw.fsdata()+i*512) { return false } }
+ if fs_crc(Hw.fsdata(),16384)!=tablecrc { return false }
+ // Both GPT copies must agree before this disk is eligible for writes.
+ if !nvme_read(sectors-1,p) { return false }
+ if Hw.r64(p)!=0x5452415020494645 || Hw.r32(p+8)!=65536 || Hw.r32(p+12)!=92 || Hw.r32(p+20)!=0 || Hw.r64(p+24)!=sectors-1 || Hw.r64(p+32)!=1 || Hw.r64(p+40)!=34 || Hw.r64(p+48)!=sectors-34 || Hw.r64(p+56)!=disklo || Hw.r64(p+64)!=diskhi || Hw.r64(p+72)!=sectors-33 || Hw.r32(p+80)!=128 || Hw.r32(p+84)!=128 || Hw.r32(p+88)!=tablecrc { return false }
+ crc=Hw.r32(p+16); Hw.w32(p+16,0); if fs_crc(p,92)!=crc { return false }
+ for i in 0..32u64 { if !nvme_read(sectors-33+i,p) { return false }; for j in 0..512u64 { if Hw.r8(p+j)!=Hw.r8(Hw.fsdata()+i*512+j) { return false } } }
+ p=Hw.fsdata()
+ // GPT type: 424c4f44-4653-4f53-8000-424c4f4f4401.
+ if Hw.r64(p)!=0x4f534653424c4f44 || Hw.r64(p+8)!=0x01444f4f4c420080 { return false }
+ let start=Hw.r64(p+32); let end=Hw.r64(p+40)
+ if start<2048 || end>=sectors-33 || end<start || end-start+1<7712 { return false }
+ // This is a dedicated data disk: no second partition is accepted.
+ for i in 128..16384u64 { if Hw.r8(p+i)!=0 { return false } }
+ fs_set(1,start); fs_set(2,end)
+ let a=fs_load(0) && fs_snapshot_valid(); let ga=if a { Hw.r64(Hw.fsmeta()+16) } else { 0 }
+ let b=fs_load(1) && fs_snapshot_valid(); let gb=if b { Hw.r64(Hw.fsmeta()+16) } else { 0 }
+ if !a && !b { return false }
+ let bank=if b && (!a || gb>ga) { 1u64 } else { 0u64 }
+ if !fs_load(bank) { return false }; fs_set(3,bank); fs_set(0,1); if !fs_sane() { fs_set(0,0); return false }; true
+}
+@overflow(wrap)
+fn fs_valid(p:u64,n:u64)->bool needs { Hw } {
+ if fs_get(0)==0 || n==0 || n>95 || Hw.r8(p)!=47 { return false }
+ if n==1 { return true }; if Hw.r8(p+n-1)==47 { return false }
+ let component=0u64
+ for i in 1..n { let c=Hw.r8(p+i); if c!=47 && c!=45 && c!=46 && c!=95 && !(c>=48 && c<=57) && !(c>=65 && c<=90) && !(c>=97 && c<=122) { return false }; if c==47 { if component==0 { return false }; component=0 } else { component+=1 }; if c==46 && (i==1 || Hw.r8(p+i-1)==47) && (i+1==n || Hw.r8(p+i+1)==47 || (Hw.r8(p+i+1)==46 && (i+2==n || Hw.r8(p+i+2)==47))) { return false } }
+ true
+}
+@overflow(wrap)
+fn fs_find(p:u64,n:u64)->u64 needs { Hw } {
+ for i in 0..60u64 { let e=Hw.fsmeta()+512+i*128; if Hw.r8(e)!=0 && Hw.r8(e+1)==n { let same=true; for j in 0..n { if Hw.r8(e+32+j)!=Hw.r8(p+j) { same=false } }; if same { return e } } }; 0
+}
+@overflow(wrap)
+fn fs_parent(p:u64,n:u64)->bool needs { Hw } {
+ let last=0u64; for i in 1..n { if Hw.r8(p+i)==47 { last=i } }; if last==0 { return true }; let e=fs_find(p,last); e!=0 && Hw.r8(e)==1
+}
+@overflow(wrap)
+fn fs_commit()->bool needs { Hw } {
+ let p=Hw.fsmeta(); let generation=Hw.r64(p+16); if generation==0xffffffffffffffff { fs_set(0,0); return false }
+ Hw.w64(p+16,generation+1); Hw.w32(p+24,0); Hw.w32(p+24,fs_crc(p,8192)); let bank=1-fs_get(3)
+ for i in 0..16u64 { if !nvme_write(fs_get(1)+bank*16+i,p+i*512) { fs_set(0,0); return false } }
+ if !nvme_flush() { fs_set(0,0); return false }; fs_set(3,bank); true
+}
+@overflow(wrap)
+fn fs_create(p:u64,n:u64,kind:u64)->u64 needs { Hw } {
+ if !fs_valid(p,n) || n==1 || !fs_parent(p,n) { return 0 }; let e=fs_find(p,n)
+ if e!=0 { return if Hw.r8(e)==kind { e } else { 0 } }
+ for i in 0..60u64 { e=Hw.fsmeta()+512+i*128; if Hw.r8(e)==0 { fs_zero(e,128); Hw.w8(e,kind); Hw.w8(e+1,n); fs_copy(e+32,p,n); return e } }; 0
+}
+@overflow(wrap)
+fn fs_mkdir(p:u64,n:u64)->bool needs { Hw } { let e=fs_create(p,n,1); if e==0 { return false }; fs_commit() }
+@overflow(wrap)
+fn fs_write(p:u64,n:u64,data:u64,size:u64)->bool needs { Hw } {
+ if size>32768 { return false }; let e=fs_create(p,n,2); if e==0 { return false }
+ let slot=1-Hw.r8(e+2); let lba=fs_get(1)+32+((e-Hw.fsmeta()-512)/128)*128+slot*64
+ // Stage first because caller may supply the shared read buffer itself.
+ fs_copy(Hw.fsdata(),data,size); fs_zero(Hw.fsdata()+size,32768-size)
+ for i in 0..64u64 { if !nvme_write(lba+i,Hw.fsdata()+i*512) { fs_set(0,0); return false } }
+ if !nvme_flush() { fs_set(0,0); return false }
+ Hw.w8(e+2,slot); Hw.w64(e+8,size); Hw.w32(e+16,fs_crc(Hw.fsdata(),size)); fs_commit()
+}
+@overflow(wrap)
+fn fs_read_ptr(p:u64,n:u64)->u64 needs { Hw } {
+ if !fs_valid(p,n) { return 0 }; let e=fs_find(p,n); if e==0 || Hw.r8(e)!=2 || Hw.r64(e+8)>32768 || Hw.r8(e+2)>1 { return 0 }
+ let lba=fs_get(1)+32+((e-Hw.fsmeta()-512)/128)*128+Hw.r8(e+2)*64
+ for i in 0..64u64 { if !nvme_read(lba+i,Hw.fsdata()+i*512) { return 0 } }
+ if fs_crc(Hw.fsdata(),Hw.r64(e+8))!=Hw.r32(e+16) { return 0 }; Hw.fsdata()
+}
+@overflow(wrap)
+fn fs_read_len(p:u64,n:u64)->u64 needs { Hw } { if !fs_valid(p,n) { return 0 }; let e=fs_find(p,n); if e==0 || Hw.r8(e)!=2 { return 0 }; Hw.r64(e+8) }
+@overflow(wrap)
+fn fs_delete(p:u64,n:u64)->bool needs { Hw } {
+ if !fs_valid(p,n) || n==1 { return false }; let e=fs_find(p,n); if e==0 { return false }
+ for i in 0..60u64 { let q=Hw.fsmeta()+512+i*128; if Hw.r8(q)!=0 && Hw.r8(q+1)>n && Hw.r8(q+32+n)==47 { let same=true; for j in 0..n { if Hw.r8(q+32+j)!=Hw.r8(p+j) { same=false } }; if same { return false } } }
+ fs_zero(e,128); fs_commit()
+}
+@overflow(wrap)
+fn fs_list(p:u64,n:u64,out:u64,cap:u64)->u64 needs { Hw } {
+ if !fs_valid(p,n) { return 0 }; if n!=1 { let e=fs_find(p,n); if e==0 || Hw.r8(e)!=1 { return 0 } }
+ let used=0u64
+ for i in 0..60u64 { let e=Hw.fsmeta()+512+i*128; let len=Hw.r8(e+1); let prefix=if n==1 { 1u64 } else { n+1 }
+ if Hw.r8(e)!=0 && len>prefix { let matches=true; if n!=1 { for j in 0..n { if Hw.r8(e+32+j)!=Hw.r8(p+j) { matches=false } }; if Hw.r8(e+32+n)!=47 { matches=false } }; for j in prefix..len { if Hw.r8(e+32+j)==47 { matches=false } }
+ if matches { let need=len-prefix+1; if used+need<=cap { fs_copy(out+used,e+32+prefix,len-prefix); used+=len-prefix; Hw.w8(out+used,10); used+=1 } }
+ } }; used
+}
+
+// Metadata is untrusted even when its checksum matches: validate every bounded record.
+@overflow(wrap)
+fn fs_sane()->bool needs { Hw } {
+ for i in 0..60u64 { let e=Hw.fsmeta()+512+i*128; let kind=Hw.r8(e); let n=Hw.r8(e+1)
+ if kind!=0 { if (kind!=1 && kind!=2) || !fs_valid(e+32,n) || n==1 || Hw.r8(e+2)>1 || Hw.r64(e+8)>32768 || !fs_parent(e+32,n) { return false }
+ if kind==1 && Hw.r64(e+8)!=0 { return false }
+ if fs_find(e+32,n)!=e { return false }
+ } }; true
+}
+
+// A generation is recoverable only if both its metadata and every referenced file verify.
+@overflow(wrap)
+fn fs_snapshot_valid()->bool needs { Hw } {
+ fs_set(0,1); let ok=fs_sane()
+ if ok { for i in 0..60u64 { let e=Hw.fsmeta()+512+i*128; if Hw.r8(e)==2 { if fs_read_ptr(e+32,Hw.r8(e+1))==0 { ok=false } } } }
+ fs_set(0,0); ok
+}

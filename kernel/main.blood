@@ -1,0 +1,922 @@
+namespace bloodos
+
+// The only machine operations are imported. Boot, ACPI, SMP and shell policy are Blood.
+extern service Hw {
+ fn fssector() -> u64 = "hw_bloodfs_sector_ptr"
+ fn fsmeta() -> u64 = "hw_bloodfs_meta_ptr"
+ fn fsdata() -> u64 = "hw_bloodfs_data_ptr"
+ fn fsstate() -> u64 = "hw_bloodfs_state_ptr"
+ fn nvmebase() -> u64 = "hw_nvme_arena"
+ fn pciwrite(address: u64,value: u64) = "hw_pci_write"
+ fn fxreset(index: u64) = "hw_user_fx_reset"
+ fn procbase() -> u64 = "hw_process_base"
+ fn pcibitmap() -> u64 = "hw_pci_bitmap"
+ fn pciread(address: u64) -> u64 = "hw_pci_read"
+ fn out(port: u64, value: u64) = "hw_out8"
+ fn input(port: u64) -> u64 = "hw_in8"
+ fn r8(p: u64) -> u64 = "hw_read8"
+ fn r32(p: u64) -> u64 = "hw_read32"
+ fn r64(p: u64) -> u64 = "hw_read64"
+ fn w8(p: u64, value: u64) = "hw_write8"
+ fn w32(p: u64, value: u64) = "hw_write32"
+ fn w64(p: u64, value: u64) = "hw_write64"
+ fn text(s: [u8]) = "hw_text"
+ fn pause() = "hw_pause"
+ fn apidle() = "hw_ap_idle"
+ fn cr3() -> u64 = "hw_cr3"
+ fn tsc() -> u64 = "hw_rdtsc"
+ fn cpuid(leaf: u64, sub: u64, reg: u64) -> u64 = "hw_cpuid_reg"
+ fn jobstate() -> u64 = "hw_job_state"
+ fn jobtables(i: u64) -> u64 = "hw_job_tables"
+ fn jobstack(i: u64) -> u64 = "hw_job_stack"
+ fn jobtimeout() -> u64 = "hw_job_timeout_address"
+ fn joberror() -> u64 = "hw_job_error_address"
+ fn jobfault() -> u64 = "hw_job_fault_address"
+ fn jobwake() -> u64 = "hw_job_wake_address"
+ fn jobdone() -> u64 = "hw_job_done_address"
+ fn runjob(cr3: u64, entry: u64, stack: u64, arg: u64, supervisor: u64) -> u64 = "hw_run_user_job"
+ fn apicid() -> u64 = "hw_apicid"
+ fn msrr(n: u64) -> u64 = "hw_msr_read"
+ fn msrw(n: u64, value: u64) = "hw_msr_write"
+ fn add(p: u64, value: u64) -> u64 = "hw_fetch_add"
+ fn exchange(p: u64, value: u64) -> u64 = "hw_exchange"
+ fn fence() = "hw_fence"
+ fn trampoline() = "hw_trampoline_install"
+ fn spuriousaddr() -> u64 = "hw_spurious_address"
+ fn timeraddr() -> u64 = "hw_timer_address"
+ fn frames() -> u64 = "hw_scheduler_frames"
+ fn tables() -> u64 = "hw_tables_base"
+ fn ringstack() -> u64 = "hw_ring_stack_top"
+ fn syscalladdr() -> u64 = "hw_syscall_address"
+ fn faultaddr() -> u64 = "hw_fault_address"
+ fn gpaddr() -> u64 = "hw_gp_address"
+ fn pfaddr() -> u64 = "hw_pf_address"
+ fn installtables(p: u64) = "hw_tables_install"
+ fn bootpages() -> u64 = "hw_boot_pages"
+ fn ranges() -> u64 = "hw_memory_ranges"
+ fn loadpages(p: u64) = "hw_load_pages"
+ fn flushpages() = "hw_flush_pages"
+ fn enteruser() = "hw_enter_user"
+ fn apparchive() -> u64 = "hw_app_archive"
+ fn apparchivesize() -> u64 = "hw_app_archive_size"
+ fn userimage() -> u64 = "hw_user_image_start"
+ fn userimagesize() -> u64 = "hw_user_image_size"
+ fn apentry() -> u64 = "hw_ap_entry_address"
+}
+// Original 5x7 font, drawn at 2x scale. GOP console keeps hardware access behind Hw.
+@overflow(wrap)
+fn glyph(c: u64) -> u64 {
+ let ch = if c >= 97 && c <= 122 { c-32 } else { c }
+ if ch == 65 { return 18842895918 }
+ if ch == 66 { return 32801506878 }
+ if ch == 67 { return 16660316687 }
+ if ch == 68 { return 32801080894 }
+ if ch == 69 { return 33840644639 }
+ if ch == 70 { return 17734517279 }
+ if ch == 71 { return 16695149071 }
+ if ch == 72 { return 18842895921 }
+ if ch == 73 { return 33424543903 }
+ if ch == 74 { return 13507823687 }
+ if ch == 75 { return 18879369809 }
+ if ch == 76 { return 33840185872 }
+ if ch == 77 { return 18842572657 }
+ if ch == 78 { return 18842507057 }
+ if ch == 79 { return 15621211694 }
+ if ch == 80 { return 17734518334 }
+ if ch == 81 { return 14585218606 }
+ if ch == 82 { return 18879563326 }
+ if ch == 83 { return 32247333391 }
+ if ch == 84 { return 4433514655 }
+ if ch == 85 { return 15621211697 }
+ if ch == 86 { return 4648912433 }
+ if ch == 87 { return 11464787505 }
+ if ch == 88 { return 18834663985 }
+ if ch == 89 { return 4433521201 }
+ if ch == 90 { return 33831389247 }
+ if ch == 48 { return 15629733422 }
+ if ch == 49 { return 15170933124 }
+ if ch == 50 { return 33558693422 }
+ if ch == 51 { return 32247317566 }
+ if ch == 52 { return 2247698626 }
+ if ch == 53 { return 32247857695 }
+ if ch == 54 { return 15621636622 }
+ if ch == 55 { return 8866891839 }
+ if ch == 56 { return 15621113390 }
+ if ch == 57 { return 15067498030 }
+ if ch == 62 { return 545399296 }
+ if ch == 58 { return 138416256 }
+ if ch == 46 { return 4429185024 }
+ if ch == 45 { return 1015808 }
+ if ch == 61 { return 32537600 }
+ if ch == 47 { return 17456826433 }
+ return 0
+}
+@overflow(wrap)
+fn consoleinit(info: u64) needs { Hw } {
+ let fb = Hw.r64(info+8)
+ let width = Hw.r32(info+16)
+ let height = Hw.r32(info+20)
+ let pitch = Hw.r32(info+24)
+ let size = Hw.r64(info+72)
+ wr(208,0)
+ if fb >= 549755813888 || fb == 0 || width < 320 || width > 8192 || height < 200 || height > 8192 || pitch < width || pitch > 16384 || pitch*height*4 > size || fb+size < fb || size > 268435456 || fb+size > 549755813888 { return }
+ if Hw.r32(info+28) > 1 { return }
+ wr(160,fb); wr(168,width); wr(176,height); wr(184,pitch); wr(192,20); wr(200,64); wr(208,1); wr(216,size)
+ for y in 0..height { for x in 0..width { Hw.w32(fb+(y*pitch+x)*4,if y < 48 { 0x163c45u64 } else { 0x101822u64 }) } }
+ wr(200,16); for c in [66u64, 76, 79, 79, 68, 79, 83, 32, 32, 47, 32, 83, 89, 83, 84, 69, 77, 32, 67, 79, 78, 83, 79, 76, 69] { consolebyte(c) }; wr(192,20); wr(200,64)
+ wr(256,width/2); wr(264,height/2); wr(280,1); cursorshow()
+}
+@overflow(wrap)
+fn consolebyte(c: u64) needs { Hw } {
+ if rd(208) == 0 { return }
+ let x = rd(192)
+ let y = rd(200)
+ if c == 13 { wr(192,20); return }
+ if c == 10 { wr(192,20); wr(200,y+18); return }
+ if c < 32 || c > 126 { return }
+ if x+12 >= rd(168) { x=20; y+=18 }
+ cursorhide()
+ if y+16 >= rd(176) { for row in 64..rd(176)-18 { for col in 0..rd(168) { Hw.w32(rd(160)+(row*rd(184)+col)*4,Hw.r32(rd(160)+((row+18)*rd(184)+col)*4)) } }; for row in rd(176)-18..rd(176) { for col in 0..rd(168) { Hw.w32(rd(160)+(row*rd(184)+col)*4,0x101822) } }; y-=18 }
+ let bits = glyph(c)
+ for row in 0..7u64 { for col in 0..5u64 {
+ let color = if (bits >> (row*5+4-col)) & 1 != 0 { 0xd8eee8u64 } else { 0x101822u64 }
+ for dy in 0..2u64 { for dx in 0..2u64 { Hw.w32(rd(160)+((y+row*2+dy)*rd(184)+x+col*2+dx)*4,color) } }
+ } }
+ wr(192,x+12); wr(200,y); cursorshow()
+ }
+// Original 16x24 arrow. Save-under is in the reserved boot scratch page;
+// hide before every console mutation, so scroll never copies cursor pixels.
+@overflow(wrap)
+fn cursorshape(x: u64, y: u64) -> bool {
+ if x >= 16 || y >= 24 { return false }
+ if y < 18 && x <= y/2 { return true }
+ y >= 12 && x >= 4+(y-12)/3 && x <= 7+(y-12)/3
+}
+@overflow(wrap)
+fn cursorhide() needs { Hw } {
+ if rd(272) == 0 { return }
+ for y in 0..24u64 { for x in 0..16u64 {
+ if rd(256)+x < rd(168) && rd(264)+y < rd(176) {
+ Hw.w32(rd(160)+((rd(264)+y)*rd(184)+rd(256)+x)*4,Hw.r32(0x9600+(y*16+x)*4))
+ }
+ } }
+ wr(272,0)
+}
+@overflow(wrap)
+fn cursorshow() needs { Hw } {
+ if rd(208) == 0 || rd(280) == 0 || rd(272) != 0 { return }
+ for y in 0..24u64 { for x in 0..16u64 {
+ if rd(256)+x < rd(168) && rd(264)+y < rd(176) {
+ let pixel = rd(160)+((rd(264)+y)*rd(184)+rd(256)+x)*4
+ Hw.w32(0x9600+(y*16+x)*4,Hw.r32(pixel))
+ if cursorshape(x,y) {
+ let inside = x > 0 && y > 0 && cursorshape(x-1,y) && cursorshape(x+1,y) && cursorshape(x,y-1) && cursorshape(x,y+1)
+ Hw.w32(pixel,if inside { 0xf4fffbu64 } else { 0x071013u64 })
+ }
+ }
+ } }
+ wr(272,1)
+}
+@overflow(wrap)
+fn cursoraxis(position: u64, delta: u64, limit: u64) -> u64 {
+ if delta >= 128 { let amount = 256-delta; return if amount > position { 0 } else { position-amount } }
+ if position+delta >= limit { return limit-1 }
+ position+delta
+}
+@overflow(wrap)
+fn cursor_mouse(report: u64) needs { Hw } {
+ if rd(208) == 0 { return }
+ cursorhide()
+ wr(256,cursoraxis(rd(256),(report >> 8)&255,rd(168)))
+ wr(264,cursoraxis(rd(264),(report >> 16)&255,rd(176)))
+ wr(288,report&7)
+ cursorshow()
+}
+@export("kernel_console_byte")
+pub fn kernel_console_byte(c: u64) { provide { Hw } { consolebyte(c) } }
+// Reserved scratch page immediately above the SIPI vector: shared atomic job state.
+@overflow(wrap)
+fn rd(p: u64) -> u64 needs { Hw } { Hw.r64(0x9000 + p) }
+@overflow(wrap)
+fn wr(p: u64, v: u64) needs { Hw } { Hw.w64(0x9000 + p, v) }
+@overflow(wrap)
+fn put(c: u64) needs { Hw } {
+ consolebyte(c)
+ let spins=0u64
+ while Hw.input(0x3fd) & 32 == 0 && spins < 100000 { Hw.pause(); spins+=1 }
+ if Hw.input(0x3fd) & 32 != 0 { Hw.out(0x3f8,c) }
+}
+@overflow(wrap)
+fn number(n: u64) needs { Hw } {
+ if n >= 10 { number(n / 10) }
+ put(48 + n % 10)
+}
+@overflow(wrap)
+fn nl() needs { Hw } { put(13); put(10) }
+@overflow(wrap)
+fn delay() needs { Hw } { for i in 0..200000u64 { Hw.pause() } }
+@overflow(wrap)
+fn lapwrite(off: u64, v: u64) needs { Hw } { if rd(224) != 0 { Hw.msrw(0x800+off/16,v) } else { Hw.w32(rd(8) + off, v); let discard = Hw.r32(rd(8) + 0x20) } }
+@overflow(wrap)
+fn waiticr() needs { Hw } {
+ if rd(224) != 0 { return }
+ let n = 0u64
+ while Hw.r32(rd(8) + 0x300) & 4096 != 0 && n < 1000000 { Hw.pause(); n += 1 }
+}
+@overflow(wrap)
+fn ipi(id: u64, low: u64) needs { Hw } {
+ if rd(224) != 0 { Hw.msrw(0x830,(id << 32) | low) } else { waiticr(); lapwrite(0x310,id << 24); lapwrite(0x300,low); waiticr() }
+}
+@overflow(wrap)
+fn startupdelay(ticks: u64) needs { Hw } {
+ // PIT channel 2 one-shot: timing is independent of CPU speed and vCPU count.
+ let control = Hw.input(0x61) & 252
+ Hw.out(0x61,control); Hw.out(0x43,176)
+ Hw.out(0x42,ticks & 255); Hw.out(0x42,ticks >> 8)
+ Hw.out(0x61,control | 1)
+ while Hw.input(0x61) & 32 == 0 { Hw.pause() }
+ Hw.out(0x61,control)
+}
+@overflow(wrap)
+fn startcpu(id: u64) needs { Hw } {
+ let expected = rd(16)+1
+ ipi(id,0xc500); startupdelay(11932); ipi(id,0x8500); startupdelay(239)
+ ipi(id,0x608); startupdelay(239)
+ // A second SIPI is harmless for an AP that has already entered long mode.
+ if rd(16) < expected { ipi(id,0x608) }
+ // Do not publish readiness before this AP has claimed its private stack.
+ let tries = 0u64
+ while rd(16) < expected && tries < 1000 { startupdelay(1193); tries += 1 }
+ if rd(16) < expected {
+ Hw.text([65u8,80,32,115,116,97,114,116,117,112,32,116,105,109,101,111,117,116,32]); number(id); nl()
+ while true { Hw.pause() }
+ }
+}
+@overflow(wrap)
+fn checksum(p: u64, size: u64) -> bool needs { Hw } {
+ let sum = 0u64
+ for i in 0..size { sum = (sum + Hw.r8(p+i)) & 255 }
+ sum == 0
+}
+@overflow(wrap)
+fn acpi(rsdp: u64) needs { Hw } {
+ wr(8,Hw.msrr(0x1b) & 0xfffff000)
+ wr(16,1); wr(24,0)
+ if rsdp == 0 { return }
+ let root = Hw.r32(rsdp+16)
+ let stride = 4u64
+ if Hw.r8(rsdp+15) >= 2 && Hw.r64(rsdp+24) != 0 { root = Hw.r64(rsdp+24); stride = 8 }
+ let len = Hw.r32(root+4)
+ if len < 36 || len > 1048576 || !checksum(root,len) { return }
+ let pos = 36u64
+ while pos + stride <= len {
+ let table = if stride == 8 { Hw.r64(root+pos) } else { Hw.r32(root+pos) }
+ if Hw.r32(table) == 0x43495041 {
+ let size = Hw.r32(table+4)
+ if size > 44 && size < 1048576 && checksum(table,size) {
+ wr(8,Hw.r32(table+36))
+ let off = 44u64
+ while off + 2 <= size {
+ let kind = Hw.r8(table+off)
+ let bytes = Hw.r8(table+off+1)
+ if bytes < 2 || off+bytes > size { return }
+ if kind == 0 && bytes >= 8 && Hw.r32(table+off+4) & 1 != 0 {
+ let id = Hw.r8(table+off+3)
+ let count = rd(24)
+ if count < 64 { Hw.w64(0x9200 + count*8,id); wr(24,count+1) }
+ }
+ if kind == 9 && bytes >= 16 && Hw.r32(table+off+8) & 1 != 0 {
+ let id = Hw.r32(table+off+4)
+ let count = rd(24)
+ let found = false
+ for j in 0..count { if Hw.r64(0x9200+j*8) == id { found = true } }
+ if !found && count < 64 { Hw.w64(0x9200+count*8,id); wr(24,count+1) }
+ }
+ if kind == 5 && bytes >= 12 { wr(8,Hw.r64(table+off+4)) }
+ off += bytes
+ }
+ }
+ }
+ pos += stride
+ }
+}
+@overflow(wrap)
+fn memory(info: u64) needs { Hw } {
+ // Build a supervisor identity map before allocating or touching high RAM.
+ let tables = Hw.bootpages()
+ Hw.w64(tables,tables+4096 | 3)
+ for gig in 0..512u64 {
+ let pd = tables+8192+gig*4096
+ Hw.w64(tables+4096+gig*8,pd | 3)
+ for entry in 0..512u64 { Hw.w64(pd+entry*8,(gig*1073741824+entry*2097152) | (if gig == 3 || gig == 0 && entry == 0 { 155u64 } else { 131u64 })) }
+ }
+ Hw.loadpages(tables)
+ let map = Hw.r64(info+40)
+ let bytes = Hw.r64(info+48)
+ let stride = Hw.r64(info+56)
+ let total = 0u64
+ let usable = 0u64
+ let count = 0u64
+ if stride >= 40 {
+ let off = 0u64
+ while off + stride <= bytes {
+ let pages = Hw.r64(map+off+24)
+ total += pages
+ if Hw.r32(map+off) == 7 {
+ let base = Hw.r64(map+off+8)
+ let end = base+pages*4096
+ let first = if base < 16777216 { 16777216u64 } else { base }
+ let limit = if end > 549755813888 { 549755813888u64 } else { end }
+ if first < limit && count < 1024 {
+ Hw.w64(Hw.ranges()+count*16,first)
+ Hw.w64(Hw.ranges()+count*16+8,limit)
+ let available = (limit-first) >> 12
+ usable += available; wr(80,rd(80)+available); count += 1
+ }
+ }
+ off += stride
+ }
+ }
+ wr(232,count); wr(32,total); wr(40,usable)
+}
+// A spinlocked intrusive physical page free list. Firmware-owned pages never enter it.
+@overflow(wrap)
+fn lockmem() needs { Hw } { while Hw.exchange(0x9060,1) != 0 { Hw.pause() } }
+@overflow(wrap)
+fn unlockmem() needs { Hw } { Hw.fence(); wr(96,0) }
+@overflow(wrap)
+fn allocpage() -> u64 needs { Hw } {
+ lockmem()
+ let p = rd(72)
+ if p != 0 { wr(72,Hw.r64(p)) }
+ else {
+ // Allocate from the end of each range: high memory is exercised immediately.
+ let index = rd(232)
+ while index > 0 && p == 0 {
+ index -= 1
+ let slot = Hw.ranges()+index*16
+ let first = Hw.r64(slot)
+ let end = Hw.r64(slot+8)
+ if first < end {
+ p = end-4096; Hw.w64(slot+8,p)
+ // The isolated user window replaces this part of the identity map.
+ if p >= 1073741824 && p < 1075838976 { wr(80,rd(80)-1); p = 0; index += 1 }
+ }
+ }
+ }
+ if p != 0 { wr(80,rd(80)-1); wr(88,rd(88)+1) }
+ unlockmem()
+ if p != 0 { for i in 0..512u64 { Hw.w64(p+i*8,0) } }
+ p
+}
+@overflow(wrap)
+fn freepage(p: u64) needs { Hw } {
+ lockmem(); Hw.w64(p,rd(72)); wr(72,p); wr(80,rd(80)+1); wr(88,rd(88)-1); unlockmem()
+}
+// Ring 3 receives one isolated 2 MiB virtual window. All identity RAM stays supervisor-only.
+@overflow(wrap)
+fn idtgate(base: u64, vector: u64, handler: u64, flags: u64) needs { Hw } {
+ let p = base+4096+vector*16
+ Hw.w64(p,(handler & 65535) | (8 << 16) | (flags << 40) | ((handler & 0xffff0000) << 32))
+ Hw.w64(p+8,handler >> 32)
+}
+@overflow(wrap)
+fn initusermode() needs { Hw } {
+ if rd(80) < 570 { Hw.text([105u8, 110, 115, 117, 102, 102, 105, 99, 105, 101, 110, 116, 32, 112, 104, 121, 115, 105, 99, 97, 108, 32, 109, 101, 109, 111, 114, 121, 32, 102, 111, 114, 32, 117, 115, 101, 114, 115, 112, 97, 99, 101, 13, 10]); while true { Hw.pause() } }
+ // The RAM filesystem owns one physical page; metadata remains supervisor-only.
+ let file = allocpage(); wr(128,file); wr(136,16)
+ Hw.w8(file+0,66)
+ Hw.w8(file+1,108)
+ Hw.w8(file+2,111)
+ Hw.w8(file+3,111)
+ Hw.w8(file+4,100)
+ Hw.w8(file+5,79)
+ Hw.w8(file+6,83)
+ Hw.w8(file+7,32)
+ Hw.w8(file+8,82)
+ Hw.w8(file+9,65)
+ Hw.w8(file+10,77)
+ Hw.w8(file+11,32)
+ Hw.w8(file+12,102)
+ Hw.w8(file+13,105)
+ Hw.w8(file+14,108)
+ Hw.w8(file+15,101)
+ Hw.w8(file+16,10)
+ let tables = Hw.tables()
+ for i in 0..1024u64 { Hw.w64(tables+i*8,0) }
+ Hw.w64(tables+8,0x00af9a000000ffff)
+ Hw.w64(tables+16,0x00cf92000000ffff)
+ Hw.w64(tables+24,0x00cff2000000ffff)
+ Hw.w64(tables+32,0x00affa000000ffff)
+ let tss = tables+64
+ Hw.w64(tss+4,Hw.ringstack())
+ Hw.w8(tss+102,104)
+ Hw.w64(tables+40,103 | ((tss & 0xffffff) << 16) | (137 << 40) | ((tss & 0xff000000) << 32))
+ Hw.w64(tables+48,tss >> 32)
+ for vector in 0..256u64 { idtgate(tables,vector,Hw.faultaddr(),142) }
+ idtgate(tables,13,Hw.gpaddr(),142); idtgate(tables,14,Hw.pfaddr(),142)
+ idtgate(tables,128,Hw.syscalladdr(),238)
+ idtgate(tables,32,Hw.timeraddr(),142)
+ idtgate(tables,255,Hw.spuriousaddr(),142)
+ Hw.installtables(tables)
+ wr(240,Hw.cr3())
+ for index in 0..2u64 {
+ let cr3 = processmap(index)
+ Hw.w64(Hw.procbase()+index*64,cr3)
+ Hw.w64(Hw.procbase()+index*64+8,1)
+ initframe(index,if index == 0 { 0x40000000u64 } else { 0x40000040u64 })
+ }
+ Hw.msrw(0xc0000080,Hw.msrr(0xc0000080) | 2048)
+ Hw.loadpages(Hw.r64(Hw.procbase()))
+ // The BSP timeslices the serial shell and an independent integer worker.
+ Hw.out(0x21,255); Hw.out(0xa1,255)
+ lapwrite(0x3e0,11); lapwrite(0x320,0x20020); lapwrite(0x380,1000000)
+}
+// Add only the requested device aperture above the bootstrap identity map.
+// APs share the bootstrap root; process roots inherit these supervisor entries.
+@overflow(wrap)
+fn map_device_mmio(base: u64, size: u64) needs { Hw } {
+ if size == 0 || size > 16777216 || base+size < base || base+size > 0x800000000000 { return }
+ let root=Hw.cr3() & 0x000ffffffffff000
+ let page=base & 0xffffffffffe00000
+ let end=(base+size-1) & 0xffffffffffe00000
+ while page <= end {
+ if page >= 549755813888 {
+ let top=root+((page >> 39)&511)*8
+ let pdpt=Hw.r64(top)&0x000ffffffffff000
+ if pdpt == 0 { pdpt=allocpage(); if pdpt == 0 { return }; Hw.w64(top,pdpt|3) }
+ let middle=pdpt+((page >> 30)&511)*8
+ let pd=Hw.r64(middle)&0x000ffffffffff000
+ if pd == 0 { pd=allocpage(); if pd == 0 { return }; Hw.w64(middle,pd|3) }
+ // Supervisor, writable, uncached, NX, 2 MiB identity mapping.
+ Hw.w64(pd+((page >> 21)&511)*8,page|0x800000000000009b)
+ }
+ page+=2097152
+ }
+ Hw.flushpages()
+}
+// Each process owns its CR3 and a private page table for the user window.
+// Supervisor identity mappings are shared and never carry the user permission bit.
+@overflow(wrap)
+fn processmap(index: u64) -> u64 needs { Hw } {
+ let root = allocpage(); let pdpt = allocpage(); let pd = allocpage(); let pt = allocpage()
+ if root == 0 || pdpt == 0 || pd == 0 || pt == 0 { if root != 0 { freepage(root) }; if pdpt != 0 { freepage(pdpt) }; if pd != 0 { freepage(pd) }; if pt != 0 { freepage(pt) }; return 0 }
+ for i in 1..512u64 { Hw.w64(root+i*8,Hw.r64(rd(240)+i*8)) }
+ Hw.w64(root,pdpt | 7)
+ let source = Hw.r64(rd(240)) & 0x000ffffffffff000
+ for i in 0..512u64 { Hw.w64(pdpt+i*8,Hw.r64(source+i*8)) }
+ let sourcepd = Hw.r64(source+8) & 0x000ffffffffff000
+ for i in 0..512u64 { Hw.w64(pd+i*8,Hw.r64(sourcepd+i*8)) }
+ Hw.w64(pdpt+8,pd | 7); Hw.w64(pd,pt | 7)
+ for i in 0..48u64 {
+ let page = allocpage()
+ if page == 0 { for j in 0..i { freepage(Hw.r64(pt+j*8)&0x000ffffffffff000) }; freepage(pt); freepage(pd); freepage(pdpt); freepage(root); return 0 }
+ Hw.w64(pt+i*8,page | (if i < 16 { 5u64 } else { 0x8000000000000007u64 }))
+ if i < 16 { for j in 0..4096u64 { let offset=i*4096+j; if offset < Hw.userimagesize() { Hw.w8(page+j,Hw.r8(Hw.userimage()+offset)) } } }
+ }
+ Hw.w64(Hw.procbase()+index*64+24,pt)
+ root
+}
+// ELF apps are independent ET_EXEC files in a bounded, generated archive.
+@overflow(wrap)
+fn destroyprocess(index: u64) needs { Hw } {
+ let slot=Hw.procbase()+index*64
+ let root=Hw.r64(slot); if root == 0 { return }
+ let pdpt=Hw.r64(root)&0x000ffffffffff000
+ let pd=Hw.r64(pdpt+8)&0x000ffffffffff000
+ let pt=Hw.r64(slot+24)
+ for i in 0..48u64 { let page=Hw.r64(pt+i*8)&0x000ffffffffff000; if page != 0 { freepage(page) } }
+ freepage(pt); freepage(pd); freepage(pdpt); freepage(root)
+ for i in 0..8u64 { Hw.w64(slot+i*8,0) }
+}
+@overflow(wrap)
+fn userrange(a: u64, size: u64, write: bool) -> bool needs { Hw } {
+ if a < 0x40000000 || a >= 0x40030000 || size > 4096 || size > 0x40030000-a { return false }
+ if size == 0 { return true }
+ let pt=Hw.r64(Hw.procbase()+rd(112)*64+24)
+ for i in ((a-0x40000000)/4096)..((a+size-1-0x40000000)/4096+1) {
+ let flags=Hw.r64(pt+i*8)
+ if flags & 5 != 5 || (write && flags & 2 == 0) { return false }
+ }
+ true
+}
+@overflow(wrap)
+fn elfload(index: u64, image: u64, size: u64) -> u64 needs { Hw } {
+ if size < 64 || Hw.r32(image) != 0x464c457f || Hw.r8(image+4) != 2 || Hw.r8(image+5) != 1 || Hw.r8(image+6) != 1 || (Hw.r8(image+16) + (Hw.r8(image+17))*256) != 2 || (Hw.r8(image+18) + (Hw.r8(image+19))*256) != 62 || Hw.r32(image+20) != 1 || (Hw.r8(image+52) + (Hw.r8(image+53))*256) != 64 || (Hw.r8(image+54) + (Hw.r8(image+55))*256) != 56 { return 0 }
+ let ph=Hw.r64(image+32); let count=(Hw.r8(image+56) + (Hw.r8(image+57))*256); let entry=Hw.r64(image+24)
+ if count == 0 || count > 32 || ph > size || count*56 > size-ph { return 0 }
+ let executable=false
+ // Validate every header before allocating or changing a process.
+ for i in 0..count {
+ let h=image+ph+i*56; let kind=Hw.r32(h)
+ if kind == 2 || kind == 3 { return 0 }
+ if kind == 1 {
+ let flags=Hw.r32(h+4); let off=Hw.r64(h+8); let va=Hw.r64(h+16); let files=Hw.r64(h+32); let mem=Hw.r64(h+40); let align=Hw.r64(h+48)
+ if flags & 7 != flags || flags & 4 == 0 || flags & 3 == 3 || files > mem || off > size || files > size-off || va < 0x40000000 || va >= 0x40020000 || mem > 0x40020000-va || mem == 0 { return 0 }
+ if align > 1 && (align & (align-1) != 0 || (va & (align-1)) != (off & (align-1))) { return 0 }
+ for j in 0..i { let q=image+ph+j*56; if Hw.r32(q) == 1 { let start=Hw.r64(q+16)&0xfffffffffffff000; let end=(Hw.r64(q+16)+Hw.r64(q+40)+4095)&0xfffffffffffff000; if (va & 0xfffffffffffff000) < end && ((va+mem+4095)&0xfffffffffffff000) > start { return 0 } } }
+ if flags & 1 != 0 && entry >= va && entry-va < mem { executable=true }
+ }
+ }
+ if !executable { return 0 }
+ let root=processmap(index); if root == 0 { return 0 }; Hw.w64(Hw.procbase()+index*64,root)
+ let pt=Hw.r64(Hw.procbase()+index*64+24)
+ for i in 0..48u64 { let physical=Hw.r64(pt+i*8)&0x000ffffffffff000; for j in 0..512u64 { Hw.w64(physical+j*8,0) }; Hw.w64(pt+i*8,physical) }
+ for i in 0..count { let h=image+ph+i*56; if Hw.r32(h) == 1 {
+ let flags=Hw.r32(h+4); let off=Hw.r64(h+8); let va=Hw.r64(h+16); let files=Hw.r64(h+32); let mem=Hw.r64(h+40)
+ for page in ((va-0x40000000)/4096)..((va+mem-1-0x40000000)/4096+1) { let at=pt+page*8; Hw.w64(at,Hw.r64(at)|5|(if flags & 2 != 0 { 2u64 } else { 0u64 })|(if flags & 1 == 0 { 0x8000000000000000u64 } else { 0u64 })) }
+ for j in 0..files { let address=va+j-0x40000000; let physical=Hw.r64(pt+(address/4096)*8)&0x000ffffffffff000; Hw.w8(physical+address%4096,Hw.r8(image+off+j)) }
+ } }
+ // A single writable NX stack, preceded by an unmapped guard page.
+ Hw.w64(pt+47*8,Hw.r64(pt+47*8)|0x8000000000000007)
+ entry
+}
+@overflow(wrap)
+fn namedspawn(name: u64, length: u64) -> u64 needs { Hw } {
+ if length == 0 || length > 95 || !userrange(name,length,false) { return 0xffffffffffffffff }
+ if Hw.r8(name) == 47 {
+ let image=fs_read_ptr(name,length); if image == 0 { return 0xffffffffffffffff }
+ let bytes=fs_read_len(name,length)
+ for index in 2..8u64 { let slot=Hw.procbase()+index*64; if Hw.r64(slot+8) == 0 {
+ let entry=elfload(index,image,bytes); if entry == 0 { return 0xffffffffffffffff }
+ Hw.w64(slot+8,1); Hw.w64(slot+16,rd(112)); Hw.w64(slot+40,1); initframe(index,entry); return index+1
+ } }; return 0xffffffffffffffff
+ }
+ if length > 31 { return 0xffffffffffffffff }
+ let archive=Hw.apparchive(); let total=Hw.apparchivesize(); let at=0u64
+ while at+40 <= total {
+ let bytes=Hw.r64(archive+at+32); if bytes > total-at-40 { return 0xffffffffffffffff }
+ let matches=true
+ for j in 0..32u64 { if j < length { if Hw.r8(archive+at+j) != Hw.r8(name+j) { matches=false } } else { if Hw.r8(archive+at+j) != 0 { matches=false } } }
+ if matches { for index in 2..8u64 { let slot=Hw.procbase()+index*64; if Hw.r64(slot+8) == 0 {
+ let entry=elfload(index,archive+at+40,bytes); if entry == 0 { return 0xffffffffffffffff }
+ Hw.w64(slot+8,1); Hw.w64(slot+16,rd(112)); Hw.w64(slot+40,1); initframe(index,entry); return index+1
+ } }; return 0xffffffffffffffff }
+ at+=40+bytes
+ }
+ 0xffffffffffffffff
+}
+@overflow(wrap)
+fn prepare_user_job(index: u64) -> u64 needs { Hw } {
+ let slot = Hw.procbase()+(index+8)*64
+ if Hw.r64(slot) == 0 { Hw.w64(slot,processmap(index+8)) }
+ Hw.r64(slot)
+}
+@overflow(wrap)
+fn initframe(index: u64, entry: u64) needs { Hw } {
+ Hw.fxreset(index)
+ let frame=Hw.frames()+index*160
+ for i in 0..20u64 { Hw.w64(frame+i*8,0) }
+ Hw.w64(frame+120,entry); Hw.w64(frame+128,35); Hw.w64(frame+136,514)
+ Hw.w64(frame+144,0x4002fff0); Hw.w64(frame+152,27)
+}
+@overflow(wrap)
+fn schedule(frame: u64) needs { Hw } {
+ let current=rd(112)
+ for i in 0..20u64 { Hw.w64(Hw.frames()+current*160+i*8,Hw.r64(frame+i*8)) }
+ let next=current
+ for step in 1..9u64 { let candidate=(current+step)%8; if next == current && Hw.r64(Hw.procbase()+candidate*64+8) == 1 { next=candidate } }
+ for i in 0..20u64 { Hw.w64(frame+i*8,Hw.r64(Hw.frames()+next*160+i*8)) }
+ wr(112,next); wr(120,rd(120)+1)
+ Hw.loadpages(Hw.r64(Hw.procbase()+next*64))
+}
+@overflow(wrap)
+@export("kernel_tick")
+pub fn kernel_tick(frame: u64) { provide { Hw } { wr(104,rd(104)+1); schedule(frame); lapwrite(0xb0,0) } }
+@overflow(wrap)
+@export("kernel_reschedule")
+pub fn kernel_reschedule(frame: u64) { provide { Hw } { if Hw.r64(Hw.procbase()+rd(112)*64+8) != 1 { schedule(frame) } } }
+@overflow(wrap)
+@export("kernel_fault_resume")
+pub fn kernel_fault_resume(frame: u64) { provide { Hw } {
+ if rd(112) == 0 { for i in 0..20u64 { Hw.w64(frame+i*8,Hw.r64(Hw.frames()+i*8)) } }
+ else { schedule(frame) }
+} }
+@overflow(wrap)
+fn work(id: u64, loops: u64) needs { Hw } {
+ let sum = 0u64
+ for i in 0..loops { sum += (i ^ id) & 65535 }
+ Hw.w64(0x9400+cpuindex(id)*8,sum)
+}
+@overflow(wrap)
+fn runuserjobat(index: u64, entry: u64) -> u64 needs { Hw } {
+ let tables = Hw.jobtables(index)
+ for i in 0..1024u64 { Hw.w64(tables+i*8,Hw.r64(Hw.tables()+i*8)) }
+ let tss = tables+64
+ Hw.w64(tss+4,Hw.jobstack(index)-16)
+ Hw.w64(tables+40,103 | ((tss & 0xffffff) << 16) | (137 << 40) | ((tss & 0xff000000) << 32))
+ Hw.w64(tables+48,tss >> 32)
+ for vector in 0..32u64 { idtgate(tables,vector,Hw.jobfault(),142) }
+ idtgate(tables,8,Hw.joberror(),142)
+ for vector in 10..15u64 { idtgate(tables,vector,Hw.joberror(),142) }
+ idtgate(tables,17,Hw.joberror(),142)
+ idtgate(tables,21,Hw.joberror(),142)
+ idtgate(tables,29,Hw.joberror(),142)
+ idtgate(tables,30,Hw.joberror(),142)
+ idtgate(tables,32,Hw.jobwake(),142)
+ idtgate(tables,33,Hw.jobtimeout(),142)
+ idtgate(tables,129,Hw.jobdone(),238)
+ idtgate(tables,254,Hw.jobwake(),142)
+ Hw.installtables(tables)
+ lapwrite(0x3e0,11); lapwrite(0x320,33); lapwrite(0x380,50000000)
+ let result = Hw.runjob(Hw.r64(Hw.jobstate()+index*8),entry,0x4002fff0,index,Hw.jobstack(index))
+ lapwrite(0x320,65536)
+ return result
+}
+@overflow(wrap)
+fn runuserjob(index: u64) -> u64 needs { Hw } { runuserjobat(index,0x40000080) }
+@overflow(wrap)
+@export("ap_main")
+pub fn ap_main() {
+ provide { Hw } {
+ let id = Hw.apicid()
+ enableapic(); recordcpu()
+ lapwrite(0xf0,0x1ff)
+ let unused = Hw.add(0x9010,1)
+ let epoch = 0u64
+ while true {
+ let next = rd(48)
+ if next != epoch {
+ epoch = next
+ if rd(248) != 0 {
+ let index = cpuindex(id)
+ Hw.w64(Hw.jobstate()+512+index*8,runuserjob(index))
+ } else { work(id,rd(56)) }
+ let old = Hw.add(0x9040,1)
+ }
+ Hw.apidle()
+ }
+ }
+}
+@overflow(wrap)
+fn userbench() needs { Hw } {
+ for i in 0..rd(24) { Hw.w64(Hw.jobstate()+i*8,prepare_user_job(i)); Hw.w64(Hw.jobstate()+512+i*8,0) }
+ let faultindex = cpuindex(Hw.apicid())
+ let faultresult = runuserjobat(faultindex,0x50000000)
+ Hw.text([74u8,111,98,32,102,97,117,108,116,32,114,101,99,111,118,101,114,101,100,61]); number(if faultresult == 0xffffffffffffffff { 1u64 } else { 0u64 }); nl()
+ let timeoutresult = runuserjobat(faultindex,0x40000040)
+ Hw.text([74u8,111,98,32,116,105,109,101,111,117,116,32,114,101,99,111,118,101,114,101,100,61]); number(if timeoutresult == 0xfffffffffffffffe { 1u64 } else { 0u64 }); nl()
+ wr(64,0); wr(248,1); Hw.fence(); wr(48,rd(48)+1); Hw.fence(); ipi(0,0xc00fe)
+ let index = cpuindex(Hw.apicid())
+ Hw.w64(Hw.jobstate()+512+index*8,runuserjob(index))
+ // Restore BSP descriptor state and the scheduler timer after the synchronous job.
+ Hw.w64(Hw.tables()+40,Hw.r64(Hw.tables()+40) & 0xfffffdffffffffff)
+ Hw.installtables(Hw.tables())
+ lapwrite(0x3e0,11); lapwrite(0x320,0x20020); lapwrite(0x380,1000000)
+ let until = Hw.tsc()+10000000000
+ while rd(64) < rd(16)-1 && Hw.tsc() < until { Hw.pause() }
+ let verified = 0u64
+ for i in 0..rd(24) { if Hw.r64(Hw.jobstate()+512+i*8) == 50005000+i { verified += 1 } }
+ wr(248,0)
+ Hw.text([82u8,105,110,103,51,32,118,101,114,105,102,105,101,100,61]); number(verified); nl()
+}
+@overflow(wrap)
+fn expectedwork(id: u64, loops: u64) -> u64 {
+ let sum = 0u64
+ let bit = 1u64
+ for position in 0..16u64 {
+ let cycle = bit*2
+ let remainder = loops & (cycle-1)
+ let ones = (loops >> (position+1))*bit
+ if remainder > bit { ones += remainder-bit }
+ if id & bit != 0 { ones = loops-ones }
+ sum += ones*bit
+ bit *= 2
+ }
+ sum
+}
+@overflow(wrap)
+fn bench(loops: u64) needs { Hw } {
+ wr(64,0); wr(56,loops)
+ let start = Hw.tsc()
+ Hw.fence(); wr(48,rd(48)+1); Hw.fence(); ipi(0,0xc00fe)
+ work(Hw.apicid(),loops)
+ let target = rd(16)-1
+ while rd(64) < target { Hw.pause() }
+ let verified = 0u64
+ for index in 0..rd(24) {
+ let id = Hw.r64(0x9200+index*8)
+ if Hw.r64(0x9400+cpuindex(id)*8) == expectedwork(id,loops) { verified += 1 }
+ }
+ Hw.text([83u8,77,80,32,118,101,114,105,102,105,101,100,61]); number(verified); nl()
+ Hw.text([112u8, 97, 114, 97, 108, 108, 101, 108, 32, 106, 111, 98, 115, 61]); number(rd(16)); Hw.text([32u8, 105, 116, 101, 114, 97, 116, 105, 111, 110, 115, 47, 99, 112, 117, 61]); number(loops)
+ Hw.text([32u8, 99, 121, 99, 108, 101, 115, 61]); number(Hw.tsc()-start); nl()
+}
+@overflow(wrap)
+fn enableapic() needs { Hw } { Hw.msrw(0x1b,Hw.msrr(0x1b) | 2048 | (if rd(224) != 0 { 1024 } else { 0 })) }
+@overflow(wrap)
+fn cpuindex(id: u64) -> u64 needs { Hw } {
+ for i in 0..rd(24) { if Hw.r64(0x9200+i*8) == id { return i } }
+ return 63
+}
+@overflow(wrap)
+fn recordcpu() needs { Hw } {
+ let base = 0xa000+cpuindex(Hw.apicid())*128
+ let max = Hw.cpuid(0,0,0)
+ Hw.w64(base,Hw.apicid())
+ Hw.w64(base+8,if max >= 26 { Hw.cpuid(26,0,0) >> 24 } else { 0 })
+ let leaf = if max >= 31 { 31u64 } else { if max >= 11 { 11u64 } else { 0u64 } }
+ Hw.w64(base+16,leaf)
+ if leaf != 0 { Hw.w64(base+24,Hw.cpuid(leaf,0,0) & 31); Hw.w64(base+32,Hw.cpuid(leaf,1,0) & 31) }
+ if Hw.cpuid(0x80000000,0,0) >= 0x80000004 {
+ for l in 0..3u64 { for r in 0..4u64 { Hw.w32(base+48+l*16+r*4,Hw.cpuid(0x80000002+l,0,r)) } }
+ }
+}
+@overflow(wrap)
+fn cpuinfo() needs { Hw } {
+ Hw.text([120u8,50,65,80,73,67,61]); number(rd(224)); nl()
+ let unique = 0u64
+ for i in 0..rd(24) {
+ let id = Hw.r64(0xa000+i*128)
+ let first = true
+ for j in 0..i { if Hw.r64(0xa000+j*128) == id { first = false } }
+ if first { unique += 1 }
+ }
+ Hw.text([117u8,110,105,113,117,101,32,67,80,85,115,61]); number(unique); nl()
+ let pcores = 0u64
+ let ecores = 0u64
+ let unknown = 0u64
+ for i in 0..rd(24) {
+ let b = 0xa000+i*128
+ let shift = Hw.r64(b+24)
+ let key = Hw.r64(b) >> shift
+ let first = true
+ for j in 0..i { let prev = 0xa000+j*128; if Hw.r64(prev) >> Hw.r64(prev+24) == key { first = false } }
+ if first { let kind = Hw.r64(b+8); if kind == 64 { pcores += 1 } else if kind == 32 { ecores += 1 } else { unknown += 1 } }
+ }
+ Hw.text([80u8,32,99,111,114,101,115,61]); number(pcores)
+ Hw.text([32u8,69,32,99,111,114,101,115,61]); number(ecores)
+ Hw.text([32u8,117,110,107,110,111,119,110,32,99,111,114,101,115,61]); number(unknown); nl()
+ let b = 0xa000+cpuindex(Hw.apicid())*128
+ for j in 0..48u64 { let c = Hw.r8(b+48+j); if c >= 32 && c <= 126 { put(c) } }; nl()
+ Hw.text([67u8, 80, 85, 115, 32, 111, 110, 108, 105, 110, 101, 61]); number(rd(16)); Hw.text([32u8, 65, 67, 80, 73, 32, 101, 110, 97, 98, 108, 101, 100, 61]); number(rd(24)); Hw.text([32u8, 66, 83, 80, 32, 65, 80, 73, 67, 61]); number(Hw.apicid()); nl()
+}
+@overflow(wrap)
+fn meminfo() needs { Hw } {
+ Hw.text([97u8, 108, 108, 111, 99, 97, 116, 111, 114, 32, 102, 114, 101, 101, 32, 112, 97, 103, 101, 115, 61]); number(rd(80)); Hw.text([32u8, 97, 108, 108, 111, 99, 97, 116, 101, 100, 32, 112, 97, 103, 101, 115, 61]); number(rd(88)); nl()
+ Hw.text([85u8, 69, 70, 73, 32, 109, 97, 112, 112, 101, 100, 32, 112, 97, 103, 101, 115, 61]); number(rd(32)); Hw.text([32u8, 99, 111, 110, 118, 101, 110, 116, 105, 111, 110, 97, 108, 32, 112, 97, 103, 101, 115, 61]); number(rd(40)); Hw.text([32u8, 112, 97, 103, 101, 32, 115, 105, 122, 101, 61, 52, 48, 57, 54]); nl()
+}
+// VFS routes absolute paths to the explicitly mounted persistent volume.
+// Historical relative `note` remains RAMFS through syscalls 4/5/6.
+@overflow(wrap)
+fn vfscall(op: u64, path: u64, size: u64) -> u64 needs { Hw } {
+ if size == 0 || size > 120 || !userrange(path,size,false) || Hw.r8(path) != 47 { return 0xffffffffffffffff }
+ let length=size
+ if op == 3 { for i in 0..size { if length == size && Hw.r8(path+i) == 32 { length=i } } }
+ if op == 1 { let out=allocpage(); if out == 0 { return 0xffffffffffffffff }; let count=fs_list(path,length,out,4096); for i in 0..count { put(Hw.r8(out+i)) }; freepage(out); return count }
+ if op == 2 { let data=fs_read_ptr(path,length); if data == 0 { return 0xffffffffffffffff }; let count=fs_read_len(path,length); for i in 0..count { put(Hw.r8(data+i)) }; nl(); return count }
+ if op == 3 { if length == size { return 0xffffffffffffffff }; if fs_write(path,length,path+length+1,size-length-1) { return 0 } }
+ if op == 4 { if fs_mkdir(path,length) { return 0 } }
+ if op == 5 { if fs_delete(path,length) { return 0 } }
+ 0xffffffffffffffff
+}
+@overflow(wrap)
+@export("kernel_syscall")
+pub fn kernel_syscall(n: u64, a: u64, b: u64, c: u64) -> u64 {
+ provide { Hw } {
+ let app=Hw.r64(Hw.procbase()+rd(112)*64+40) != 0
+ if app && n != 1 && n != 9 { return 0xffffffffffffffff }
+ if n == 11 {
+ let archive=Hw.apparchive(); let total=Hw.apparchivesize(); let at=0u64
+ while at+40 <= total { let bytes=Hw.r64(archive+at+32); if bytes > total-at-40 { return 0xffffffffffffffff }; for j in 0..32u64 { let ch=Hw.r8(archive+at+j); if ch != 0 { put(ch) } }; nl(); at+=40+bytes }; return 0
+ }
+ if n == 12 { return namedspawn(a,b) }
+ if n == 13 { return vfscall(a,b,c) }
+ if n == 10 { userbench(); return 0 }
+ if n == 7 {
+ if a > 2 { return 0xffffffffffffffff }
+ for index in 2..8u64 {
+ let slot=Hw.procbase()+index*64
+ if Hw.r64(slot+8) == 0 {
+ if Hw.r64(slot) == 0 { Hw.w64(slot,processmap(index)); if Hw.r64(slot) == 0 { return 0xffffffffffffffff } }
+ let pt=Hw.r64(slot+24)
+ for page in 16..48u64 { let physical=Hw.r64(pt+page*8)&0x000ffffffffff000; for j in 0..512u64 { Hw.w64(physical+j*8,0) } }
+ Hw.w64(slot+8,1); Hw.w64(slot+16,rd(112)); Hw.w64(slot+32,0)
+ initframe(index,0x400000c0+a*32); return index+1
+ }
+ }
+ return 0xffffffffffffffff
+ }
+ if n == 8 {
+ if a < 3 || a > 8 { return 0xffffffffffffffff }
+ let slot=Hw.procbase()+(a-1)*64
+ if Hw.r64(slot+16) != rd(112) || Hw.r64(slot+8) == 0 { return 0xffffffffffffffff }
+ if Hw.r64(slot+8) == 1 { return 0xfffffffffffffffe }
+ let status=Hw.r64(slot+32); destroyprocess(a-1); return status
+ }
+ if n == 9 {
+ if rd(112) < 2 { return 0xffffffffffffffff }
+ Hw.w64(Hw.procbase()+rd(112)*64+8,2); Hw.w64(Hw.procbase()+rd(112)*64+32,a); return 0
+ }
+ if n == 1 {
+ // Checked without addition to reject wraparound and supervisor addresses.
+ if !userrange(a,b,false) { return 0xffffffffffffffff }
+ for i in 0..b { put(Hw.r8(a+i)) }
+ return b
+ }
+ // Filesystem syscall 4 lists the directory; 5 reads and 6 replaces note.
+ if n == 4 { Hw.text([110u8, 111, 116, 101, 32]); number(rd(136)); Hw.text([32u8, 98, 121, 116, 101, 115, 13, 10]); return 0 }
+ if n == 5 {
+ if !userrange(a,b,true) { return 0xffffffffffffffff }
+ let count = if b < rd(136) { b } else { rd(136) }
+ for i in 0..count { Hw.w8(a+i,Hw.r8(rd(128)+i)) }
+ return count
+ }
+ if n == 6 {
+ if !userrange(a,b,false) { return 0xffffffffffffffff }
+ for i in 0..b { Hw.w8(rd(128)+i,Hw.r8(a+i)) }
+ wr(136,b); return b
+ }
+ if n == 2 {
+ let usb = provide { Usb } { xhci_poll() }
+ provide { Usb } { let sequence = xhci_mouse_sequence(); if sequence != rd(296) { cursor_mouse(xhci_mouse_report()); wr(296,sequence) } }
+ if usb != 0 { return usb }
+ if Hw.input(0x3fd) & 1 == 0 { return 0 }
+ return Hw.input(0x3f8)
+ }
+ if n == 3 {
+ if a == 7 { provide { Usb } { Hw.text([77u8,79,85,83,69,32]);number(xhci_mouse_sequence());put(32);number(xhci_mouse_report());nl() } }
+ else if a == 1 { cpuinfo() }
+ else if a == 2 { meminfo() }
+ else if a == 3 { bench(1000000) }
+ else if a == 4 { Hw.text([84u8, 83, 67, 61]); number(Hw.tsc()); put(32); number(rd(104)); put(32); number(rd(120)); put(32); number(Hw.r64((Hw.r64(Hw.r64(Hw.procbase()+64+24)+16*8)&0x000ffffffffff000)+256)); nl() }
+ else if a == 6 {
+ Hw.text([115u8, 99, 104, 101, 100, 117, 108, 101, 114, 32, 114, 117, 110, 110, 97, 98, 108, 101, 61, 50, 32, 116, 105, 109, 101, 114, 95, 116, 105, 99, 107, 115, 61]); number(rd(104))
+ Hw.text([32u8, 99, 111, 110, 116, 101, 120, 116, 95, 115, 119, 105, 116, 99, 104, 101, 115, 61]); number(rd(120))
+ Hw.text([32u8, 119, 111, 114, 107, 101, 114, 95, 105, 116, 101, 114, 97, 116, 105, 111, 110, 115, 61]); number(Hw.r64((Hw.r64(Hw.r64(Hw.procbase()+64+24)+16*8)&0x000ffffffffff000)+256)); nl(); for index in 0..8u64 { let slot=Hw.procbase()+index*64; if Hw.r64(slot+8) != 0 {
+ Hw.text([112u8,105,100,61]); number(index+1); Hw.text([32u8,115,116,97,116,101,61]); number(Hw.r64(slot+8)); Hw.text([32u8,99,114,51,61]); number(Hw.r64(slot)); nl()
+ } }
+ }
+ else if a == 5 { Hw.text([83u8, 121, 115, 116, 101, 109, 32, 104, 97, 108, 116, 101, 100, 13, 10]); while true { Hw.pause() } }
+ else { return 0xffffffffffffffff }
+ return 0
+ }
+ return 0xffffffffffffffff
+ }
+}
+@overflow(wrap)
+@export("kernel_user_fault")
+pub fn kernel_user_fault(vector: u64, error: u64, rip: u64) {
+ provide { Hw } {
+ Hw.text([85u8, 83, 69, 82, 32, 70, 65, 85, 76, 84, 32, 118, 101, 99, 116, 111, 114, 61]); number(vector)
+ Hw.text([32u8, 101, 114, 114, 111, 114, 61]); number(error)
+ Hw.text([32u8, 114, 105, 112, 61]); number(rip); nl()
+ if rd(112) == 0 {
+ Hw.text([85u8,83,69,82,32,84,65,83,75,32,84,69,82,77,73,78,65,84,69,68,59,32,114,101,115,116,97,114,116,105,110,103,32,115,104,101,108,108,13,10])
+ initframe(0,0x40000000)
+ } else { Hw.w64(Hw.procbase()+rd(112)*64+8,2); Hw.w64(Hw.procbase()+rd(112)*64+32,128+vector) }
+ return
+ }
+}
+@overflow(wrap)
+fn pciinventory() needs { Hw } {
+ Hw.text([80u8,67,73,32,72,65,82,68,87,65,82,69,32,73,78,86,69,78,84,79,82,89,13,10])
+ // A bounded bus bitmap lives beyond CPU diagnostic records, not scratch state.
+ for i in 0..256u64 { Hw.w8(Hw.pcibitmap()+i,0) }
+ Hw.w8(Hw.pcibitmap(),1)
+ for bus in 0..256u64 { if Hw.r8(Hw.pcibitmap()+bus) != 0 {
+ for device in 0..32u64 { for fun in 0..8u64 {
+ let address = 0x80000000 | (bus << 16) | (device << 11) | (fun << 8)
+ let id = Hw.pciread(address)
+ if id & 65535 != 65535 {
+ let classreg = Hw.pciread(address | 8)
+ let cls = classreg >> 24
+ let sub = (classreg >> 16) & 255
+ if cls == 6 && sub == 4 { let buses = Hw.pciread(address | 24); let secondary = (buses >> 8) & 255; let subordinate = (buses >> 16) & 255; if secondary > bus && subordinate >= secondary { for child in secondary..subordinate+1 { Hw.w8(Hw.pcibitmap()+child,1) } } }
+ if cls == 3 || cls == 1 || cls == 2 || cls == 4 || (cls == 12 && sub == 3) {
+ if cls == 3 { Hw.text([71u8,80,85]) }
+ else if cls == 1 && sub == 8 { Hw.text([78u8,86,77,69]) }
+ else if cls == 1 { Hw.text([83u8,84,79,82,65,71,69]) }
+ else if cls == 2 { Hw.text([78u8,73,67]) }
+ else if cls == 4 { Hw.text([65u8,85,68,73,79]) }
+ else { Hw.text([85u8,83,66]) }
+ Hw.text([32u8,66,68,70,61]); number(bus); put(58); number(device); put(46); number(fun)
+ Hw.text([32u8,86,69,78,68,79,82,61]); number(id & 65535)
+ Hw.text([32u8,68,69,86,73,67,69,61]); number(id >> 16); nl()
+ }
+ }
+ } }
+ } }
+}
+@overflow(wrap)
+@export("kernel_main")
+pub fn kernel_main(info: u64) {
+ provide { Hw } {
+ Hw.out(0x3f9,0); Hw.out(0x3fb,128); Hw.out(0x3f8,1); Hw.out(0x3f9,0); Hw.out(0x3fb,3); Hw.out(0x3fa,199); Hw.out(0x3fc,11)
+ Hw.text([13u8, 10, 66, 108, 111, 111, 100, 79, 83, 32, 124, 32, 102, 114, 111, 109, 45, 115, 99, 114, 97, 116, 99, 104, 32, 66, 108, 111, 111, 100, 32, 107, 101, 114, 110, 101, 108, 13, 10])
+ for i in 0..4096u64 { Hw.w8(0x9000+i,0) }
+ consoleinit(info)
+ memory(info); let testpage = allocpage(); if testpage != 0 { Hw.w64(testpage,0xb100d); if Hw.r64(testpage) == 0xb100d { Hw.text([77u8,69,77,79,82,89,32,84,69,83,84,32,79,75,32]); number(testpage); nl() }; freepage(testpage) }; acpi(Hw.r64(info+32))
+ Hw.trampoline(); Hw.w64(0x8f00,Hw.cr3()); Hw.w64(0x8f08,Hw.apentry()); Hw.w64(0x8f18,0)
+ wr(224,if Hw.cpuid(1,0,2) & 2097152 != 0 { 1 } else { 0 })
+ enableapic(); recordcpu()
+ lapwrite(0xf0,0x1ff)
+ for index in 0..rd(24) { let id = Hw.r64(0x9200+index*8); if id != Hw.apicid() { startcpu(id) } }
+ delay()
+ provide { Usb } { xhci_init() }
+ let mounted=fs_init(); Hw.text([66u8,76,79,79,68,70,83,32]); number(if mounted { 1u64 } else { 0u64 }); if mounted { Hw.text([32u8,109,111,117,110,116,101,100]) } else { Hw.text([32u8,117,110,97,118,97,105,108,97,98,108,101]) }; nl()
+ initusermode()
+ cpuinfo(); meminfo(); pciinventory(); Hw.text([66u8, 76, 79, 79, 68, 79, 83, 32, 82, 69, 65, 68, 89, 13, 10]); Hw.enteruser()
+ }
+}
+pub fn main() { kernel_console_byte(0); kernel_tick(0); kernel_main(0); ap_main(); let unused = kernel_syscall(0,0,0,0); kernel_user_fault(0,0,0); kernel_reschedule(0); kernel_fault_resume(0) }

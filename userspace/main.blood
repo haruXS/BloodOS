@@ -1,0 +1,93 @@
+namespace bloodos_user
+
+// This package has no hardware capability. Every service enters the kernel.
+extern service Sys {
+ fn vfs(op: u64, path: u64, size: u64) -> u64 = "hw_user_vfs"
+ fn apps() = "hw_user_apps"
+ fn run(p: u64, size: u64) -> u64 = "hw_user_run"
+ fn spawn(kind: u64) -> u64 = "hw_user_spawn"
+ fn wait(pid: u64) -> u64 = "hw_user_wait"
+ fn bench() = "hw_user_bench"
+ fn put(c: u64) = "hw_user_put"
+ fn get() -> u64 = "hw_user_get"
+ fn command(code: u64) = "hw_user_command"
+ fn text(s: [u8]) = "hw_user_text"
+ fn store(p: u64, c: u64) = "hw_user_store"
+ fn load(p: u64) -> u64 = "hw_user_load"
+ fn boundscheck() -> u64 = "hw_user_test"
+ fn files() = "hw_user_files"
+ fn readfile(p: u64, size: u64) -> u64 = "hw_user_readfile"
+ fn writefile(p: u64, size: u64) -> u64 = "hw_user_writefile"
+ fn probe(kind: u64) = "hw_user_probe"
+}
+@overflow(wrap)
+@export("user_main")
+pub fn user_main() {
+ provide { Sys } {
+ Sys.text([85u8, 83, 69, 82, 32, 82, 73, 78, 71, 51, 32, 82, 69, 65, 68, 89, 13, 10])
+ while true {
+ Sys.text([98u8, 108, 111, 111, 100, 62, 32])
+ let size = 0u64
+ let done = false
+ while !done {
+ let c = Sys.get()
+ if c == 13 || c == 10 { Sys.put(13); Sys.put(10); done = true }
+ else if c == 8 || c == 127 { if size > 0 { size -= 1; Sys.text([8u8, 32, 8]) } }
+ else if c >= 32 && c <= 126 && size < 120 { Sys.store(0x40010000+size,c); size += 1; Sys.put(c) }
+ }
+ let code = 0u64
+ for i in 0..size { code = code*31 + Sys.load(0x40010000+i) }
+ if size == 0 { }
+ else if code == 3198785 { Sys.text([80u8,101,114,115,105,115,116,101,110,116,32,86,70,83,58,32,108,115,32,47,80,65,84,72,44,32,99,97,116,32,47,80,65,84,72,44,32,119,114,105,116,101,32,47,80,65,84,72,32,84,69,88,84,44,32,109,107,100,105,114,32,47,80,65,84,72,44,32,114,109,32,47,80,65,84,72,44,32,114,117,110,32,47,98,105,110,47,104,101,108,108,111,13,10]); Sys.text([97u8,112,112,115,32,114,117,110,32,78,65,77,69,32,109,111,117,115,101,32,112,114,111,99,116,101,115,116,32,117,115,101,114,98,101,110,99,104,13,10]); Sys.text([104u8, 101, 108, 112, 32, 99, 112, 117, 105, 110, 102, 111, 32, 109, 101, 109, 105, 110, 102, 111, 32, 115, 109, 112, 98, 101, 110, 99, 104, 32, 116, 105, 99, 107, 115, 32, 112, 115, 32, 108, 115, 32, 99, 97, 116, 32, 110, 111, 116, 101, 32, 119, 114, 105, 116, 101, 32, 110, 111, 116, 101, 32, 84, 69, 88, 84, 32, 99, 108, 101, 97, 114, 32, 104, 97, 108, 116, 13, 10]) }
+ else if code == 3000946 { Sys.apps() }
+ else if size > 4 && Sys.load(0x40010000) == 114 && Sys.load(0x40010001) == 117 && Sys.load(0x40010002) == 110 && Sys.load(0x40010003) == 32 {
+ let pid=Sys.run(0x40010004,size-4)
+ if pid == 0xffffffffffffffff { Sys.text([69u8,76,70,32,108,111,97,100,32,102,97,105,108,101,100,13,10]) }
+ else { let status=0xfffffffffffffffeu64; while status == 0xfffffffffffffffe { status=Sys.wait(pid) }; Sys.text([65u8,80,80,32,69,88,73,84,13,10]) }
+ }
+ else if (size > 3 && Sys.load(0x40010000) == 108 && Sys.load(0x40010001) == 115 && Sys.load(0x40010002) == 32) || (size > 4 && Sys.load(0x40010000) == 99 && Sys.load(0x40010001) == 97 && Sys.load(0x40010002) == 116 && Sys.load(0x40010003) == 32 && Sys.load(0x40010004) == 47) || (size > 6 && Sys.load(0x40010000) == 119 && Sys.load(0x40010001) == 114 && Sys.load(0x40010002) == 105 && Sys.load(0x40010003) == 116 && Sys.load(0x40010004) == 101 && Sys.load(0x40010005) == 32 && Sys.load(0x40010006) == 47) || (size > 6 && Sys.load(0x40010000) == 109 && Sys.load(0x40010001) == 107 && Sys.load(0x40010002) == 100 && Sys.load(0x40010003) == 105 && Sys.load(0x40010004) == 114 && Sys.load(0x40010005) == 32) || (size > 3 && Sys.load(0x40010000) == 114 && Sys.load(0x40010001) == 109 && Sys.load(0x40010002) == 32) {
+ let first=Sys.load(0x40010000)
+ let op=if first == 108 { 1u64 } else { if first == 99 { 2u64 } else { if first == 119 { 3u64 } else { if first == 109 { 4u64 } else { 5u64 } } } }
+ let skip=if op == 1 || op == 5 { 3u64 } else { if op == 2 { 4u64 } else { 6u64 } }
+ let result=Sys.vfs(op,0x40010000+skip,size-skip)
+ if result == 0xffffffffffffffff { Sys.text([86u8,70,83,32,101,114,114,111,114,13,10]) }
+ else if op >= 3 { Sys.text([66u8,76,79,79,68,70,83,32,79,75,13,10]) }
+ }
+ else if code == 91180618326 { Sys.command(1) }
+ else if code == 99733346307 { Sys.command(2) }
+ else if code == 3263988611738 { Sys.command(3) }
+ else if code == 110355062 { Sys.command(4) }
+ else if code == 3463 { Sys.files() }
+ else if code == 2813190575612 {
+ let count = Sys.readfile(0x40011000,4096)
+ if count <= 4096 { for i in 0..count { Sys.put(Sys.load(0x40011000+i)) }; Sys.put(13); Sys.put(10) }
+ }
+ else if size >= 11 && Sys.load(0x40010000) == 119 && Sys.load(0x40010001) == 114 && Sys.load(0x40010002) == 105 && Sys.load(0x40010003) == 116 && Sys.load(0x40010004) == 101 && Sys.load(0x40010005) == 32 && Sys.load(0x40010006) == 110 && Sys.load(0x40010007) == 111 && Sys.load(0x40010008) == 116 && Sys.load(0x40010009) == 101 && Sys.load(0x4001000a) == 32 {
+ let written = Sys.writefile(0x4001000b,size-11)
+ if written == size-11 { Sys.text([82u8, 65, 77, 70, 83, 32, 119, 114, 105, 116, 101, 32, 79, 75, 13, 10]) }
+ }
+ else if code == 103045197221189 { Sys.bench() }
+ else if code == 3185861020904 {
+ let ok = true
+ for kind in 0..3u64 {
+ let pid=Sys.spawn(kind)
+ let status=0xfffffffffffffffeu64
+ while status == 0xfffffffffffffffe { status=Sys.wait(pid) }
+ if status != (if kind == 0 { 42u64 } else { if kind == 1 { 142u64 } else { 0u64 } }) { ok=false }
+ }
+ if Sys.load(0x40010100) != 0 { ok=false }
+ if ok { Sys.text([80u8,82,79,67,69,83,83,32,73,83,79,76,65,84,73,79,78,32,79,75,13,10]) }
+ }
+ else if code == 104086693 { Sys.command(7) }
+ else if code == 3587 { Sys.command(6) }
+ else if code == 94746189 { Sys.text([27u8, 91, 50, 74, 27, 91, 72]) }
+ else if code == 3194945 { Sys.command(5) }
+ else if code == 97557342785438141 { if Sys.boundscheck() == 0 { Sys.text([83u8, 89, 83, 67, 65, 76, 76, 32, 66, 79, 85, 78, 68, 83, 32, 79, 75, 13, 10]) } }
+ else if code == 86269594345858271 { Sys.probe(0) }
+ else if code == 2782890151650045 { Sys.probe(1) }
+ else if code == 96462927036 { Sys.probe(2) }
+ else { Sys.text([117u8, 110, 107, 110, 111, 119, 110, 32, 99, 111, 109, 109, 97, 110, 100, 59, 32, 116, 121, 112, 101, 32, 104, 101, 108, 112, 13, 10]) }
+ }
+ }
+}
+pub fn main() { user_main() }

@@ -1,0 +1,5 @@
+Package {
+ name: "bloodos"
+ entry: "bloodos.main"
+ ffi: Ffi { symbols: ["hw_*", "kernel_main", "ap_main", "kernel_syscall", "kernel_user_fault", "kernel_tick", "kernel_console_byte", "kernel_reschedule", "kernel_fault_resume"] }
+}
