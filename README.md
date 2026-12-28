@@ -80,7 +80,7 @@ NVMe and USB support are limited and tested in QEMU. Real hardware, power-loss d
 - [Freestanding Blood toolchain](toolchain/README.md)
 - [Scripts](scripts/README.md) and [BloodFS format and recovery](scripts/BLOODFS.md)
 - [xHCI support and restrictions](kernel/XHCI.md)
-- [Advanced configurations and v0.2–v0.5 verification history (Japanese)](docs/history-and-advanced.ja.md)
+- [Advanced configurations and v0.2–v0.5 verification history](docs/history-and-advanced.md)
 
 Build inputs include a hash-pinned Blood compiler and major-version-pinned LLVM; Debian downloads are not snapshot-pinned, so future byte-identical builds are not guaranteed. QEMU benchmark results describe emulation, not hardware performance.
 
