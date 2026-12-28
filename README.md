@@ -72,7 +72,7 @@ BloodOS includes ACPI CPU discovery, AP startup and parallel jobs, physical page
 
 BloodFS supports up to 60 entries, 32 KiB files, and 95-byte ASCII absolute paths. It uses checksums and two metadata generations; recovery may discard the latest change. Checksums detect corruption, not tampering. There are no credentials, permissions, general POSIX environment, network stack, or arbitrary Linux ELF support. The isolation boundary is experimental and unsuitable for untrusted third-party programs.
 
-NVMe and USB support are limited and tested in QEMU. Real hardware, power-loss durability, and general controller compatibility remain unverified. The default xHCI driver targets QEMU; optional Intel support is experimental. Boot images and data images are separate. Writing a boot image to USB erases the target disk; review the [USB guidance](docs/history-and-advanced.ja.md) first. Project image scripts do not write host block devices.
+NVMe and USB support are limited and tested in QEMU. Real hardware, power-loss durability, and general controller compatibility remain unverified. The default xHCI driver targets QEMU; optional Intel support is experimental. Boot images and data images are separate. Writing a boot image to USB erases the target disk; review the [USB guidance](docs/history-and-advanced.md) first. Project image scripts do not write host block devices.
 
 ## Documentation
 
