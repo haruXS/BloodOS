@@ -77,3 +77,7 @@ rejected. The runner passes an inherited checked descriptor to QEMU. The
 `--test-only-invalid-gpt` runner option is reserved for the recovery regression:
 it accepts only owned private temporary recovery images and bypasses GPT checks
 so the guest rejection path can be exercised.
+
+## v0.6 graphical desktop
+
+`make run-desktop` starts the desktop with emulated USB keyboard/mouse and VNC bound to `127.0.0.1:5901`. Set `DATA_IMAGE` explicitly to persist editor documents. `make test-desktop` exercises genuine USB Japanese input, GUI Save, exact UTF-8 disk bytes, cold boot and Files reopen. See [desktop operation and limits](../docs/desktop.md).

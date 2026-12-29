@@ -146,3 +146,10 @@ hw_user_run: mov $12,%eax; int $0x80; ret
 
 .global hw_user_vfs
 hw_user_vfs: mov $13,%eax; int $0x80; ret
+
+.section .text
+.global hw_user_desktop
+hw_user_desktop:
+ mov $14,%rax
+ int $0x80
+ ret

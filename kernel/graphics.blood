@@ -1,0 +1,92 @@
+// Bounded original GOP compositor. The fixed supervisor-only RAM surface never
+// aliases process mappings; all public drawing operations clip before arithmetic.
+@overflow(wrap)
+fn gfx_width() -> u64 needs { Hw } { rd(168) }
+@overflow(wrap)
+fn gfx_height() -> u64 needs { Hw } { rd(176) }
+@overflow(wrap)
+fn gfx_init() -> bool needs { Hw } {
+ if rd(208) == 0 || rd(168) > 1920 || rd(176) > 1200 { return false }
+ if rd(312) == 0 {
+ let pages=(rd(168)*rd(176)*4+4095)/4096
+ lockmem()
+ let index=rd(232)
+ while index>0 && rd(312)==0 {
+ index-=1
+ let slot=Hw.ranges()+index*16
+ let first=Hw.r64(slot); let end=Hw.r64(slot+8)
+ if end>=first && end-first>=pages*4096 {
+ let base=end-pages*4096
+ if base>=1075838976 || end<=1073741824 { Hw.w64(slot+8,base); wr(312,base); wr(80,rd(80)-pages); wr(88,rd(88)+pages) }
+ }
+ }
+ unlockmem()
+ if rd(312)==0 { return false }
+ }
+ cursorhide(); wr(280,0)
+ for y in 0..rd(176) { for x in 0..rd(168) { Hw.w32(Hw.gfxbase()+(y*rd(168)+x)*4,0) } }
+ wr(304,1); return true
+}
+@overflow(wrap)
+fn gfx_shutdown() needs { Hw } {
+ wr(304,0); wr(192,20); wr(200,64)
+ for y in 0..rd(176) { for x in 0..rd(168) { Hw.w32(rd(160)+(y*rd(184)+x)*4,0x101822) } }
+ wr(280,1); cursorshow()
+}
+@overflow(wrap)
+fn gfx_pixel(x:u64,y:u64,color:u64) needs { Hw } {
+ if rd(304) == 0 || x >= rd(168) || y >= rd(176) { return }
+ Hw.w32(Hw.gfxbase()+(y*rd(168)+x)*4,color)
+}
+@overflow(wrap)
+fn gfx_rect(x:u64,y:u64,w:u64,h:u64,color:u64) needs { Hw } {
+ if rd(304) == 0 || x >= rd(168) || y >= rd(176) { return }
+ let width=if w > rd(168)-x { rd(168)-x } else { w }
+ let height=if h > rd(176)-y { rd(176)-y } else { h }
+ for row in y..y+height { Hw.fill32(Hw.gfxbase()+(row*rd(168)+x)*4,width,color) }
+}
+@overflow(wrap)
+fn gfx_text(x:u64,y:u64,s:[u8],color:u64,scale:u64) needs { Hw } {
+ if scale == 0 || scale > 4 || x >= rd(168) || y >= rd(176) { return }
+ let at=x
+ for c in s { if at < rd(168) {
+ let bits=glyph(c.to_u64())
+ for row in 0..7u64 { for col in 0..5u64 { if bits >> (row*5+4-col)&1 != 0 { gfx_rect(at+col*scale,y+row*scale,scale,scale,color) } } }
+ at+=6*scale
+ } }
+}
+@overflow(wrap)
+fn gfx_present() needs { Hw } {
+ if rd(304) == 0 { return }
+ for y in 0..rd(176) { Hw.copy32(Hw.gfxbase()+y*rd(168)*4,rd(160)+y*rd(184)*4,rd(168)) }
+ // Cursor is composed directly after each frame, never stored in the surface.
+ for y in 0..24u64 { for x in 0..16u64 { if rd(256)+x < rd(168) && rd(264)+y < rd(176) && cursorshape(x,y) {
+ let inside=x>0 && y>0 && cursorshape(x-1,y) && cursorshape(x+1,y) && cursorshape(x,y-1) && cursorshape(x,y+1)
+ Hw.w32(rd(160)+((rd(264)+y)*rd(184)+rd(256)+x)*4,if inside { 0xf4fffbu64 } else { 0x071013u64 })
+ } } }
+}
+@overflow(wrap)
+fn desktop_input() -> u64 needs { Hw, Usb } {
+ let key=provide { Usb } { xhci_poll() }
+ provide { Usb } {
+ let sequence=xhci_mouse_sequence()
+ if sequence != rd(296) {
+ let report=xhci_mouse_report(); wr(296,sequence)
+ wr(256,cursoraxis(rd(256),(report>>8)&255,rd(168)))
+ wr(264,cursoraxis(rd(264),(report>>16)&255,rd(176)))
+ let previous=rd(288); wr(288,report&7)
+ if previous==0 && rd(288)==0 { gfx_present() } else { desktop_mouse(rd(256),rd(264),rd(288)); if rd(304) != 0 { desktop_draw() } }
+ }
+ }
+ if key != 0 { return key }
+ // An absent UART reads 0xff; it must not manufacture editor input.
+ let serial_status=Hw.input(0x3fd)
+ if serial_status!=255 && serial_status&1 != 0 { return Hw.input(0x3f8) }
+ return 0
+}
+@overflow(wrap)
+fn gfx_char(x:u64,y:u64,c:u64,color:u64,scale:u64) needs { Hw } {
+ if scale == 0 || scale > 4 || x >= rd(168) || y >= rd(176) { return }
+ let bits=glyph(c)
+ for row in 0..7u64 { for col in 0..5u64 { if bits >> (row*5+4-col)&1 != 0 { gfx_rect(x+col*scale,y+row*scale,scale,scale,color) } } }
+}

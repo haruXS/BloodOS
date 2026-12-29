@@ -22,7 +22,7 @@ test: all
 clean:
 	rm -rf build build-ir
 
-build/kernel.o: kernel/main.blood kernel/xhci.blood kernel/nvme.blood kernel/bloodfs.blood package.blood toolchain/freestanding.py toolchain/build-kernel.sh
+build/kernel.o: kernel/graphics.blood kernel/desktop.blood kernel/desktop-apps.blood kernel/main.blood kernel/xhci.blood kernel/nvme.blood kernel/bloodfs.blood package.blood toolchain/freestanding.py toolchain/build-kernel.sh
 	./toolchain/build-kernel.sh
 build/hardware.o: runtime/hardware.S
 	mkdir -p build
@@ -91,3 +91,11 @@ test-xhci-caps: all
 .PHONY: test-storage
 test-storage: all
 	python3 scripts/test-storage.py
+
+.PHONY: run-desktop
+run-desktop: all
+	./scripts/run-desktop.sh
+
+.PHONY: test-desktop
+test-desktop: all
+	python3 scripts/test-desktop.py

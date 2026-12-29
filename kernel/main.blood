@@ -2,6 +2,11 @@ namespace bloodos
 
 // The only machine operations are imported. Boot, ACPI, SMP and shell policy are Blood.
 extern service Hw {
+ fn desktop() -> u64 = "hw_desktop_arena"
+ fn deskapps() -> u64 = "hw_deskapps_arena"
+ fn copy32(src:u64,dst:u64,count:u64) = "hw_copy32"
+ fn fill32(dst:u64,count:u64,color:u64) = "hw_fill32"
+ fn gfxbase() -> u64 = "hw_gfx_backbuffer"
  fn fssector() -> u64 = "hw_bloodfs_sector_ptr"
  fn fsmeta() -> u64 = "hw_bloodfs_meta_ptr"
  fn fsdata() -> u64 = "hw_bloodfs_data_ptr"
@@ -67,6 +72,23 @@ extern service Hw {
 @overflow(wrap)
 fn glyph(c: u64) -> u64 {
  let ch = if c >= 97 && c <= 122 { c-32 } else { c }
+ if ch == 95 { return 33285996544 }
+ if ch == 33 { return 4299296900 }
+ if ch == 63 { return 4299228718 }
+ if ch == 44 { return 8728346624 }
+ if ch == 39 { return 8324 }
+ if ch == 34 { return 330 }
+ if ch == 40 { return 2290360450 }
+ if ch == 41 { return 8726317192 }
+ if ch == 91 { return 15309480206 }
+ if ch == 93 { return 15101659214 }
+ if ch == 43 { return 139432064 }
+ if ch == 60 { return 2290622594 }
+ if ch == 92 { return 1143087376 }
+ if ch == 124 { return 4433514628 }
+ if ch == 42 { return 720353952 }
+ if ch == 35 { return 368389098 }
+ if ch == 64 { return 15594085934 }
  if ch == 65 { return 18842895918 }
  if ch == 66 { return 32801506878 }
  if ch == 67 { return 16660316687 }
@@ -128,6 +150,7 @@ fn consoleinit(info: u64) needs { Hw } {
 }
 @overflow(wrap)
 fn consolebyte(c: u64) needs { Hw } {
+ if rd(304) != 0 { desktop_console(c); return }
  if rd(208) == 0 { return }
  let x = rd(192)
  let y = rd(200)
@@ -776,6 +799,7 @@ pub fn kernel_syscall(n: u64, a: u64, b: u64, c: u64) -> u64 {
  provide { Hw } {
  let app=Hw.r64(Hw.procbase()+rd(112)*64+40) != 0
  if app && n != 1 && n != 9 { return 0xffffffffffffffff }
+ if n == 14 { return desktop_start() }
  if n == 11 {
  let archive=Hw.apparchive(); let total=Hw.apparchivesize(); let at=0u64
  while at+40 <= total { let bytes=Hw.r64(archive+at+32); if bytes > total-at-40 { return 0xffffffffffffffff }; for j in 0..32u64 { let ch=Hw.r8(archive+at+j); if ch != 0 { put(ch) } }; nl(); at+=40+bytes }; return 0
@@ -828,10 +852,12 @@ pub fn kernel_syscall(n: u64, a: u64, b: u64, c: u64) -> u64 {
  wr(136,b); return b
  }
  if n == 2 {
+ if rd(304) != 0 { let key=provide { Usb } { desktop_input() }; if key != 0 { return desktop_key(key) }; return 0 }
  let usb = provide { Usb } { xhci_poll() }
  provide { Usb } { let sequence = xhci_mouse_sequence(); if sequence != rd(296) { cursor_mouse(xhci_mouse_report()); wr(296,sequence) } }
  if usb != 0 { return usb }
- if Hw.input(0x3fd) & 1 == 0 { return 0 }
+ let serial_status=Hw.input(0x3fd)
+ if serial_status==255 || serial_status & 1 == 0 { return 0 }
  return Hw.input(0x3f8)
  }
  if n == 3 {

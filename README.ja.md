@@ -2,9 +2,9 @@
 
 [English](README.md)
 
-![QEMU 上の BloodOS 起動とシェル](docs/images/bloodos.png)
+![QEMU 上の BloodOS v0.6 デスクトップ](docs/images/desktop.png)
 
-**[Blood 0.0.25](https://github.com/anomalyco/blood)** でカーネルとユーザーシェルを作る、x86-64 UEFI 向けの実験 OS です。**v0.5** は専用 NVMe データディスク、永続 BloodFS、ディスク上の対応 ELF アプリの実行を追加しています。
+**[Blood 0.0.25](https://github.com/anomalyco/blood)** でカーネルとユーザーシェルを作る、x86-64 UEFI 向けの実験 OS です。**v0.6** は独自のデスクトップ、Files、限定的な日本語入力を備えた Editor、ユーザーシェルに接続する Terminal を追加しています。永続 BloodFS と対応 ELF の実行も利用できます。
 
 UEFI ローダーは独自の C、ハードウェア境界はアセンブリです。既存 OS カーネル、libc、Blood のホスト用ランタイムはリンクしません。公式 Blood コンパイラはホストで実行し、freestanding adapter が到達可能な LLVM IR を検査してホスト依存を拒否します。
 
@@ -31,6 +31,27 @@ run hello
 userbench
 smpbench
 ```
+
+## デスクトップ
+
+```sh
+make run-desktop
+```
+
+VNC ビューアーで **127.0.0.1:5901** に接続します。既定ではループバックだけで待受け、QEMU の USB キーボードとマウスを接続し、GUI を自動起動します。VNC に認証と暗号化はないため、外部へ公開しないでください。GTK 対応ホストでは `QEMU_DISPLAY=gtk make run-desktop` でローカルウィンドウを使用できます。通常の `make run` は引き続きシリアル操作です。シェルで `desktop` と入力すると GUI に入り、Escape でコンソールへ戻ります。
+
+ウィンドウをクリックするとフォーカスし、タイトルバーをドラッグすると移動します。`_` は最小化、`X` は閉じる操作で、ドックのアイコンから再表示できます。Files は項目を一回クリックして開き、UP または Backspace で親へ戻ります。Terminal は既存の ring-3 ユーザーシェルを使用します。描画、ウィンドウ管理、Files、Editor はカーネルモードで動作し、分離されたユーザープロセスではありません。
+
+Editor は末尾への追記と UTF-8 一文字単位の Backspace に対応します。Save / Reload / New / パス欄、または Ctrl-S / Ctrl-O / Ctrl-N / Ctrl-L を使います。ASCII 絶対パスを入力し Enter で確定します。未保存の文書を破棄する New / Reload は再操作が必要で、別の既存パスへの上書きは拒否します。JP ON は限定的なローマ字→ひらがな変換です（例: `konnichiha` → `こんにちは`）。漢字変換、汎用 IME、全 Unicode フォント、選択、取り消し、クリップボード、任意位置へのカーソル移動はありません。未対応文字は代替枠で表示し、保存済み UTF-8 バイトは保持します。[詳細と安全上の制約](docs/desktop.md)も参照してください。
+
+GUI 文書を永続化するには `build/` の外にデータディスクを作り、同じ画像を次回も接続します。
+
+```sh
+python3 scripts/make-data.py "$PWD/../BloodOS-my-data.img"
+DATA_IMAGE="$PWD/../BloodOS-my-data.img" make run-desktop
+```
+
+`DATA_IMAGE` なしではメモリー内のメモ帳となり、Save はディスクが必要と表示します。保存した文書は次回起動後に Files から開きます。一つの書込み可能イメージを複数のゲストで同時使用しないでください。
 
 ## 永続ストレージを試す
 
@@ -59,6 +80,7 @@ make audit
 make test
 make test-user
 make test-storage
+make test-desktop
 python3 scripts/test-storage-recovery.py
 ```
 
@@ -66,7 +88,7 @@ python3 scripts/test-storage-recovery.py
 
 ## 範囲と制限
 
-ACPI CPU 検出、AP 起動と並列ジョブ、物理ページ管理、プロセス別アドレス空間、タイマーによるユーザーコンテキスト切替、`int 0x80` システムコールを実装しています。対応する静的 ELF を限定されたプロセススロットで実行します。GOP の文字画面と相対マウスカーソルはデスクトップ環境ではありません。
+ACPI CPU 検出、AP 起動と並列ジョブ、物理ページ管理、プロセス別アドレス空間、タイマーによるユーザーコンテキスト切替、`int 0x80` システムコールを実装しています。対応する静的 ELF を限定されたプロセススロットで実行します。GOP デスクトップは実験段階です。既定1280×800、最大1920×1200の固定サイズ、組込み三ウィンドウで、汎用 GUI アプリ ABI はありません。
 
 BloodFS は最大60項目、ファイル32 KiB、ASCII絶対パス95バイトです。チェックサムと二世代のメタデータを使い、回復時に最新変更が失われる場合があります。チェックサムは改ざん防止ではありません。認証、権限、汎用 POSIX 環境、ネットワーク、任意の Linux ELF には対応しません。分離境界は実験段階で、不信な第三者プログラムの実行には適しません。
 
@@ -78,7 +100,7 @@ NVMe と USB は限定実装で QEMU 上の検証です。実機、電源断耐�
 - [freestanding ツールチェーン](toolchain/README.md)
 - [スクリプト](scripts/README.md)・[BloodFS と回復](scripts/BLOODFS.md)
 - [xHCI の対応範囲](kernel/XHCI.md)
-- [詳細設定・v0.2〜v0.5 検証履歴](docs/history-and-advanced.ja.md)
+- [詳細設定・v0.2〜v0.6 検証履歴](docs/history-and-advanced.ja.md)
 
 Blood はハッシュ固定、LLVM はメジャー版固定ですが、Debian の取得先はスナップショット固定ではなく、将来のバイト単位の再現性は保証しません。QEMU のベンチマークはエミュレーターの観測値です。
 

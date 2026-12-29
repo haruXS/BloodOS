@@ -107,7 +107,9 @@ fn xdevice(port: u64,speed: u64) -> bool needs { Usb } {
  Usb.write64(input+ctx*(dci+1)+8,base+12288+1);Usb.write(input+ctx*(dci+1)+16,maxpacket)
  if !xcmd(input,0,(12u64<<10)|(slot<<24)) {return false}
  let state=16+xs(10)*8;xw(state,base);xw(state+1,slot);xw(state+2,dci);xw(state+3,protocol);xw(state+4,maxpacket);xw(state+5,0);xw(state+7,1)
- xtrb(base+12288,0,base+6400,maxpacket,1u64<<10|32);Usb.write(xs(2)+slot*4,dci);xw(10,xs(10)+1);true
+ // Keep sixteen distinct reports posted while Blood renders a frame.
+ for report in 0..16u64 { xtrb(base+12288,report,base+6400+report*64,maxpacket,1u64<<10|32) }
+ Usb.write(xs(2)+slot*4,dci);xw(10,xs(10)+1);true
 }
 @overflow(wrap)
 fn xhci_init() needs { Usb, Hw } {
@@ -175,14 +177,19 @@ fn xhci_poll() -> u64 needs { Usb } {
  if xs(0)==0 {return 0};if xevent()!=32 {return 0};let ptr=xs(8);let result=0u64
  for i in 0..xs(10) {let state=16+i*8;let base=xs(state);let index=xs(state+5)
  if ptr==base+12288+index*16 && (xs(9)==1 || xs(9)==13) {
- if xs(state+3)==1 {let key=Usb.byte(base+6402);let old=xs(state+6);xw(state+6,key);if key!=old {
- if key>=4 && key<=29 {result=key+93; if Usb.byte(base+6400)&34!=0 {result-=32}}
- else if key==40 {result=13}else if key==42 {result=8}else if key==44 {result=32}
- }} else {xw(40,Usb.read(base+6400));xw(41,xs(41)+1)}
- index+=1;if index==255 {
- Usb.write64(base+12288+255*16,base+12288);Usb.write(base+12288+255*16+8,0);Usb.fence();Usb.write(base+12288+255*16+12,(6u64<<10)|2|xs(state+7));index=0;xw(state+7,xs(state+7)^1)
- };xw(state+5,index)
- Usb.write64(base+12288+index*16,base+6400);Usb.write(base+12288+index*16+8,xs(state+4));Usb.fence();Usb.write(base+12288+index*16+12,(1u64<<10)|32|xs(state+7));Usb.write(xs(2)+xs(state+1)*4,xs(state+2))
+ let buffer=Usb.read64(base+12288+index*16)
+ if xs(state+3)==1 {let key=Usb.byte(buffer+2);let old=xs(state+6);xw(state+6,key);if key!=old {
+ result=xhci_ascii(key,Usb.byte(buffer))
+ }} else {xw(40,Usb.read(buffer));xw(41,xs(41)+1)}
+ // Recycle only the completed buffer, sixteen slots ahead of the consumer.
+ let producer=index+16; let cycle=xs(state+7)
+ if producer>=255 {
+ producer-=255; cycle^=1
+ if producer==0 { Usb.write64(base+12288+255*16,base+12288);Usb.write(base+12288+255*16+8,0);Usb.fence();Usb.write(base+12288+255*16+12,(6u64<<10)|2|xs(state+7)) }
+ }
+ Usb.write64(base+12288+producer*16,buffer);Usb.write(base+12288+producer*16+8,xs(state+4));Usb.fence();Usb.write(base+12288+producer*16+12,(1u64<<10)|32|cycle)
+ index+=1;if index==255 {index=0;xw(state+7,xs(state+7)^1)};xw(state+5,index)
+ Usb.write(xs(2)+xs(state+1)*4,xs(state+2))
  }};result
 }
 @overflow(wrap)
@@ -191,3 +198,19 @@ fn xhci_mouse_report() -> u64 needs { Usb } { xs(40) }
 fn xhci_mouse_sequence() -> u64 needs { Usb } { xs(41) }
 @overflow(wrap)
 fn xhci_devices() -> u64 needs { Usb } { xs(10) }
+
+// USB HID boot keyboard US layout, including editor shortcuts and path symbols.
+@overflow(wrap)
+fn xhci_ascii(key:u64,mods:u64)->u64 {
+ let shift=mods&34!=0
+ if key>=4 && key<=29 { if mods&17!=0 { return key-3 }; return key+if shift {61u64}else{93u64} }
+ if key>=30 && key<=38 { if !shift {return key+19}; if key==30{return 33};if key==31{return 64};if key==32{return 35};if key==33{return 36};if key==34{return 37};if key==35{return 94};if key==36{return 38};if key==37{return 42};return 40 }
+ if key==39 {return if shift {41u64}else{48u64}}
+ if key==40{return 13};if key==41{return 27};if key==42{return 8};if key==43{return 9};if key==44{return 32}
+ if key==45{return if shift{95u64}else{45u64}};if key==46{return if shift{43u64}else{61u64}}
+ if key==47{return if shift{123u64}else{91u64}};if key==48{return if shift{125u64}else{93u64}}
+ if key==49 || key==50{return if shift{124u64}else{92u64}};if key==51{return if shift{58u64}else{59u64}}
+ if key==52{return if shift{34u64}else{39u64}};if key==53{return if shift{126u64}else{96u64}}
+ if key==54{return if shift{60u64}else{44u64}};if key==55{return if shift{62u64}else{46u64}}
+ if key==56{return if shift{63u64}else{47u64}};if key==76{return 127};return 0
+}

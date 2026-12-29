@@ -722,3 +722,35 @@ hw_bloodfs_state_ptr: lea bloodfs_state(%rip),%rax; ret
 .section .bss
 .balign 512
 bloodfs_state: .skip 512
+
+.section .text
+.global hw_gfx_backbuffer
+hw_gfx_backbuffer: mov 0x9138,%rax; ret
+
+.section .text
+.global hw_desktop_arena
+hw_desktop_arena: lea desktop_arena(%rip),%rax; ret
+.global hw_deskapps_arena
+hw_deskapps_arena: lea deskapps_arena(%rip),%rax; ret
+.section .bss
+.balign 4096
+desktop_arena: .skip 65536
+deskapps_arena: .skip 49152
+
+.section .text
+.global hw_copy32
+hw_copy32:
+ mov %rdi,%rax
+ mov %rsi,%rdi
+ mov %rax,%rsi
+ mov %rdx,%rcx
+ cld
+ rep movsl
+ ret
+.global hw_fill32
+hw_fill32:
+ mov %rsi,%rcx
+ mov %edx,%eax
+ cld
+ rep stosl
+ ret

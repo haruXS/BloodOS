@@ -158,3 +158,7 @@ The v0.5 `BloodOS-v0.5-usb.img` uses the default QEMU xHCI configuration, while 
 ## Verification of the v0.5 Distribution
 
 A clean build and audit were successfully performed from a separate source-only directory, and the ELF files for the kernel, shell, and three standalone applications matched the default build in the working tree. We verified persistence, overwriting, deletion, hierarchical paths, rejection of invalid paths, recovery from disk ELF and invalid ELF states, recovery from the latest generation of corruption, rejection of invalid GPT writes, 28 CPU user jobs, CPL3 protection exceptions, embedded ELF, and USB HID capability detection. Verification of initial data execution and writing was performed using a dedicated copy, and we confirmed that the SHA-256 of the distributed data remained unchanged. Records of the firmware repairing a single corrupted GPT are also stored in the `tests.zip` file. For this reason, the standard boot script verifies both GPTs before the firmware boots.
+
+## v0.6 desktop
+
+See [Desktop usage and limitations](desktop.md) for the window manager, BloodFS editor, hiragana input and the USB save-and-reopen regression test.

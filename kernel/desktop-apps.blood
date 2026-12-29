@@ -1,0 +1,289 @@
+// Desktop document applications. All document bytes live separately from BloodFS staging.
+@overflow(wrap)
+fn apps_get(n:u64)->u64 needs { Hw } { Hw.r64(Hw.deskapps()+n*8) }
+@overflow(wrap)
+fn apps_set(n:u64,v:u64) needs { Hw } { Hw.w64(Hw.deskapps()+n*8,v) }
+@overflow(wrap)
+fn apps_path()->u64 needs { Hw } { Hw.deskapps()+512 }
+@overflow(wrap)
+fn apps_dir()->u64 needs { Hw } { Hw.deskapps()+640 }
+@overflow(wrap)
+fn apps_buf()->u64 needs { Hw } { Hw.deskapps()+4096 }
+@overflow(wrap)
+fn apps_init() needs { Hw } {
+ fs_zero(Hw.deskapps(),49152); Hw.w8(apps_dir(),47); apps_set(4,1)
+ let p=apps_path(); Hw.w8(p,47); Hw.w8(p+1,110); Hw.w8(p+2,111); Hw.w8(p+3,116); Hw.w8(p+4,101); Hw.w8(p+5,46); Hw.w8(p+6,116); Hw.w8(p+7,120); Hw.w8(p+8,116); apps_set(3,9)
+ Hw.w64(apps_buf()+0,2334392307038315863);
+ Hw.w64(apps_buf()+8,7237125636964249460);
+ Hw.w64(apps_buf()+16,8031159914885829455);
+ Hw.w64(apps_buf()+24,7309475597074968178);
+ Hw.w64(apps_buf()+32,8367819428098040352);
+ Hw.w64(apps_buf()+40,2334399978102268015);
+ Hw.w64(apps_buf()+48,733635340068069473);
+ Hw.w64(apps_buf()+56,5785472316912266307);
+ Hw.w64(apps_buf()+64,2337214413595365152);
+ Hw.w64(apps_buf()+72,7010451445656088165);
+ Hw.w64(apps_buf()+80,8583972436065542512);
+ Hw.w64(apps_buf()+88,7020389930101142633);
+ Hw.w64(apps_buf()+96,4213524631655442794);
+ Hw.w64(apps_buf()+104,7521971725658975008);
+ Hw.w64(apps_buf()+112,6215340263336929385);
+ Hw.w64(apps_buf()+120,8315180283250286661);
+ Hw.w64(apps_buf()+128,8026294562432447520);
+ Hw.w64(apps_buf()+136,2334102057442963054);
+ Hw.w64(apps_buf()+144,2329282829460925506);
+ Hw.w64(apps_buf()+152,7801090174023330148);
+ Hw.w64(apps_buf()+160,2334386829830873961);
+ Hw.w64(apps_buf()+168,2337214414168809840);
+ Hw.w64(apps_buf()+176,6998705367398967395);
+ Hw.w64(apps_buf()+184,7881702204764677664);
+ Hw.w64(apps_buf()+192,667237);
+ apps_set(0,195)
+}
+@overflow(wrap)
+fn apps_text(x:u64,y:u64,p:u64,n:u64,color:u64) needs { Hw } {
+ for i in 0..n { gfx_char(x+i*8,y,Hw.r8(p+i),color,1) }
+}
+// Row lookup lists only immediate children and retains the full canonical path.
+@overflow(wrap)
+fn apps_entry(row:u64)->u64 needs { Hw } {
+ if fs_get(0)==0 { return 0 }; let count=0u64; let n=apps_get(4)
+ for i in 0..60u64 { let e=Hw.fsmeta()+512+i*128; let len=Hw.r8(e+1); let prefix=if n==1 { 1u64 } else { n+1 }; let ok=Hw.r8(e)!=0 && len>prefix
+ if ok { if n!=1 { for j in 0..n { if Hw.r8(e+32+j)!=Hw.r8(apps_dir()+j) { ok=false } }; if Hw.r8(e+32+n)!=47 { ok=false } }; for j in prefix..len { if Hw.r8(e+32+j)==47 { ok=false } } }
+ if ok { if count==row { return e }; count+=1 }
+ }; 0
+}
+@overflow(wrap)
+fn apps_load() needs { Hw } {
+ if apps_get(1)!=0 && apps_get(11)!=1 { apps_set(11,1); apps_set(2,4); return }
+ let p=fs_read_ptr(apps_path(),apps_get(3)); if p==0 { apps_set(2,3); return }
+ let n=fs_read_len(apps_path(),apps_get(3)); if n>32768 { apps_set(2,5); return }
+ fs_copy(apps_buf(),p,n); apps_set(0,n); apps_set(2,1); apps_set(6,0); apps_set(1,0); apps_set(11,0); apps_set(14,0); fs_copy(Hw.deskapps()+768,apps_path(),apps_get(3)); apps_set(10,apps_get(3))
+}
+@overflow(wrap)
+fn apps_save() needs { Hw } {
+ if apps_get(15)==1 { apps_set(14,0); apps_set(15,0) }
+ if apps_get(14)>0 { if apps_get(14)==1 && Hw.r8(Hw.deskapps()+896)==110 { apps_emit(12435) } else { for j in 0..apps_get(14) { apps_emit(Hw.r8(Hw.deskapps()+896+j)) } }; apps_set(14,0) }
+ if fs_get(0)==0 { apps_set(2,6); return }
+ let same=apps_get(10)==apps_get(3)
+ for j in 0..apps_get(3) { if Hw.r8(Hw.deskapps()+768+j)!=Hw.r8(apps_path()+j) { same=false } }
+ if !same && fs_find(apps_path(),apps_get(3))!=0 { apps_set(2,7); return }
+ if fs_write(apps_path(),apps_get(3),apps_buf(),apps_get(0)) { apps_set(1,0); apps_set(2,2); fs_copy(Hw.deskapps()+768,apps_path(),apps_get(3)); apps_set(10,apps_get(3)); apps_set(11,0) } else { apps_set(2,3) }
+}
+@overflow(wrap)
+fn apps_new() needs { Hw } {
+ if apps_get(1)!=0 && apps_get(11)!=2 { apps_set(11,2); apps_set(2,4); return }
+ // Never replace an existing path when creating a new document.
+ let p=apps_path(); Hw.w8(p,47); Hw.w8(p+1,110); Hw.w8(p+2,101); Hw.w8(p+3,119); Hw.w8(p+4,48); Hw.w8(p+5,48); Hw.w8(p+6,46); Hw.w8(p+7,116); Hw.w8(p+8,120); Hw.w8(p+9,116)
+ let found=false
+ for i in 0..100u64 { if !found { Hw.w8(p+4,48+i/10); Hw.w8(p+5,48+i%10); if fs_get(0)==0 || fs_find(p,10)==0 { found=true } } }
+ if !found { apps_set(2,3); return }; apps_set(3,10); apps_set(0,0); apps_set(2,0); apps_set(6,0); apps_set(7,1); apps_set(1,0); apps_set(11,0); apps_set(14,0); apps_set(10,0)
+}
+@overflow(wrap)
+fn apps_draw(app:u64,x:u64,y:u64,w:u64,h:u64) needs { Hw } {
+ gfx_rect(x,y,w,h,0xfafcfd); gfx_rect(x,y,w,44,0xeef4f6)
+ if app==1 {
+ gfx_text(x+14,y+16,"UP",0x087f83,1); apps_text(x+65,y+16,apps_dir(),apps_get(4),0x192d46)
+ if fs_get(0)==0 { gfx_text(x+20,y+76,"No BloodFS disk connected",0x192d46,1); gfx_text(x+20,y+103,"Editor remains available as a memory scratchpad.",0x637387,1); return }
+ let rows=(h-90)/30
+ for r in 0..rows { let e=apps_entry(r); if e!=0 { let yy=y+52+r*30; if r==apps_get(5) { gfx_rect(x+8,yy,w-16,28,0xddeff0) }; let kind=Hw.r8(e); gfx_rect(x+19,yy+7,14,12,if kind==1 { 0x099b9b } else { 0xef826e }); let prefix=if apps_get(4)==1 { 1u64 } else { apps_get(4)+1 }; apps_text(x+46,yy+9,e+32+prefix,Hw.r8(e+1)-prefix,0x192d46) } }
+ gfx_rect(x,y+h-27,w,27,0xeef4f6); gfx_text(x+14,y+h-18,"Click to open  /  Backspace: parent  /  R: refresh",0x637387,1)
+ } else {
+ gfx_text(x+14,y+16,"SAVE",0x087f83,1); gfx_text(x+80,y+16,"RELOAD",0x192d46,1); gfx_text(x+166,y+16,"NEW",0xe06e59,1); gfx_text(x+232,y+16,if apps_get(12)==1 { "JP ON" } else { "JP OFF" },0x087f83,1); apps_text(x+310,y+16,Hw.deskapps()+896,apps_get(14),0x087f83)
+ apps_text(x+14,y+57,apps_path(),apps_get(3),if apps_get(7)==1 { 0x087f83 } else { 0x192d46 }); if apps_get(1)!=0 { gfx_text(x+w-72,y+57,"edited",0xe06e59,1) }
+ gfx_rect(x+10,y+77,w-20,h-120,0xffffff)
+ let col=0u64; let line=0u64; let cols=(w-36)/8; let rows=(h-132)/16; let n=apps_get(0); let i=0u64
+ // Compute wrapping with decoded codepoints; keep the insertion line visible.
+ while i<n { let c=apps_code(apps_buf()+i,n-i); i+=apps_get(13); if c==10 { col=0; line+=1 } else { let cells=if c<128 { 1u64 } else { 2u64 }; if col+cells>cols { col=0; line+=1 }; col+=cells; if col>=cols { col=0; line+=1 } } }
+ let start=if line>=rows { line-rows+1 } else { 0u64 }; apps_set(6,start); col=0; line=0; i=0
+ while i<n { let c=apps_code(apps_buf()+i,n-i); i+=apps_get(13); if c==10 { col=0; line+=1 } else { let cells=if c<128 { 1u64 } else { 2u64 }; if col+cells>cols { col=0; line+=1 }
+ if line>=start && line<start+rows { let xx=x+18+col*8; let yy=y+85+(line-start)*16; if c<128 { gfx_char(xx,yy,if c==9 { 32u64 } else { c },0x192d46,1) } else { let base=c; let mark=0u64; if c>=12364 && c<=12372 && c%2==0 { base=c-1; mark=1 }; if c>=12374 && c<=12382 && c%2==0 { base=c-1; mark=1 }; if c==12384 || c==12386 || c==12389 || c==12391 || c==12393 { base=c-1; mark=1 }; if c>=12400 && c<=12413 { let rem=(c-12399)%3; if rem!=0 { base=c-rem; mark=rem } }; let bits=apps_kana(base); if bits!=0 { for r in 0..7u64 { for cc in 0..7u64 { if bits>>(r*7+6-cc)&1!=0 { gfx_rect(xx+cc*2,yy+r*2,2,2,0x192d46) } } }; if mark!=0 { gfx_rect(xx+11,yy,1,2,0x192d46); gfx_rect(xx+14,yy,1,2,0x192d46); if mark==2 { gfx_rect(xx+11,yy+2,4,1,0x192d46) } } } else { gfx_rect(xx,yy,12,1,0x637387); gfx_rect(xx,yy+12,12,1,0x637387); gfx_rect(xx,yy,1,12,0x637387); gfx_rect(xx+11,yy,1,12,0x637387) } } }
+ col+=cells; if col>=cols { col=0; line+=1 } } }
+ if line>=start && line<start+rows { gfx_rect(x+18+col*8,y+85+(line-start)*16,2,12,0x099b9b) }
+ gfx_rect(x,y+h-31,w,31,0xeef4f6)
+ let s=apps_get(2); if s==7 { gfx_text(x+12,y+h-20,"Path exists: choose another name; document retained",0xc14f43,1); return }
+ if apps_get(7)==1 { gfx_text(x+12,y+h-20,"Editing path: Backspace / type / Enter to finish",0x087f83,1) } else { if s==1 { gfx_text(x+12,y+h-20,"Opened from disk",0x087f83,1) } else { if s==2 { gfx_text(x+12,y+h-20,"Saved to BloodFS",0x087f83,1) } else { if s==3 { gfx_text(x+12,y+h-20,"Disk operation failed; document retained",0xc14f43,1) } else { if s==4 { gfx_text(x+12,y+h-20,"Unsaved: repeat Reload or New to discard edits",0xc14f43,1) } else { if s==5 { gfx_text(x+12,y+h-20,"32 KiB limit reached; no bytes discarded",0xc14f43,1) } else { if s==6 || fs_get(0)==0 { gfx_text(x+12,y+h-20,"Memory only - connect BloodFS to save",0xc14f43,1) } else { gfx_text(x+12,y+h-20,"Ctrl-S save / Ctrl-O reload / Ctrl-N new / Ctrl-L path",0x637387,1) } } } } } } }
+ }
+}
+@overflow(wrap)
+fn apps_key(app:u64,key:u64) needs { Hw } {
+ let c=key
+ if app==1 { if c==8 || c==127 { let n=apps_get(4); if n>1 { let last=1u64; for i in 1..n { if Hw.r8(apps_dir()+i)==47 { last=i } }; apps_set(4,last); apps_set(5,0) } }; return }
+ if c==19 { apps_save(); return }; if c==15 { apps_load(); return }; if c==14 { apps_new(); return }; if c==12 { apps_set(7,1); apps_set(2,0); return }
+ if apps_get(7)==1 { let n=apps_get(3); if c==10 || c==13 { apps_set(7,0); return }; if c==8 || c==127 { if n>1 { apps_set(3,n-1) }; return }; if c>=32 && c<127 && n<95 { Hw.w8(apps_path()+n,c); apps_set(3,n+1) }; return }
+ if c==27 { apps_set(14,0); apps_set(15,0); return }
+ if c==8 || c==127 { if apps_get(14)>0 { apps_set(14,apps_get(14)-1); return } }
+ if apps_get(12)==1 && c>=97 && c<=122 {
+ apps_set(1,1); apps_set(11,0)
+ let count=apps_get(14); let p=Hw.deskapps()+896
+ if apps_get(15)==1 && c!=97 && c!=105 && c!=117 && c!=101 && c!=111 { count=0 }; apps_set(15,0)
+ if count==1 && Hw.r8(p)==110 && c!=97 && c!=105 && c!=117 && c!=101 && c!=111 && c!=110 && c!=121 { apps_emit(12435); count=0 }
+ if count>=3 { count=0 }; Hw.w8(p+count,c); count+=1; apps_set(14,count)
+ let v=0u64; for j in 0..count { v+=Hw.r8(p+j)<<(j*8) }; let kana=apps_romaji(v)
+ if kana!=0 { apps_emit(kana); apps_set(14,0); if v==28270 { Hw.w8(p,110); apps_set(14,1); apps_set(15,1) } }; return
+ }
+ if apps_get(15)==1 { apps_set(14,0); apps_set(15,0) }
+ if apps_get(14)>0 { if apps_get(14)==1 && Hw.r8(Hw.deskapps()+896)==110 { apps_emit(12435) } else { for j in 0..apps_get(14) { apps_emit(Hw.r8(Hw.deskapps()+896+j)) } }; apps_set(14,0) }
+ let n=apps_get(0)
+ if c==8 || c==127 { if n>0 { n-=1; while n>0 && (Hw.r8(apps_buf()+n)&192)==128 { n-=1 }; apps_set(0,n); apps_set(1,1); apps_set(2,0); apps_set(11,0) }; return }
+ if c==13 { c=10 }; if c!=10 && c!=9 && (c<32 || c>255) { return }
+ if n>=32768 { apps_set(2,5); return }; Hw.w8(apps_buf()+n,c); apps_set(0,n+1); apps_set(1,1); apps_set(2,0); apps_set(11,0)
+ // UTF-8 bytes are retained verbatim, with whole-codepoint backspace.
+ let lines=0u64; for i in 0..n+1 { if Hw.r8(apps_buf()+i)==10 { lines+=1 } }; if lines>17 { apps_set(6,lines-17) } else { apps_set(6,0) }
+}
+@overflow(wrap)
+fn apps_mouse(app:u64,mx:u64,my:u64,buttons:u64,x:u64,y:u64,w:u64,h:u64) needs { Hw } {
+ if buttons&1==0 || mx<x || my<y { return }; let xx=mx-x; let yy=my-y
+ if app==1 { if yy<44 && xx<60 { apps_key(1,8); return }; if yy>=52 && yy<h-27 { let row=(yy-52)/30; let e=apps_entry(row); if e==0 { return }; apps_set(5,row); let n=Hw.r8(e+1)
+ if Hw.r8(e)==1 { fs_copy(apps_dir(),e+32,n); apps_set(4,n); apps_set(5,0) } else { if apps_get(1)!=0 { apps_set(2,4); desktop_open(2); return }; fs_copy(apps_path(),e+32,n); apps_set(3,n); apps_set(7,0); apps_load(); desktop_open(2) }
+ }; return }
+ if yy<44 { if xx<70 { apps_save() } else { if xx<155 { apps_load() } else { if xx<220 { apps_new() } else { if xx<300 { apps_set(12,1-apps_get(12)); apps_set(14,0); apps_set(15,0) } } } }; return }; if yy<77 { apps_set(7,1) }
+}
+
+// Original BloodOS kana bitmap drawings (7 by 7), released under this project's MIT license.
+@overflow(wrap)
+fn apps_kana(c:u64)->u64 {
+ if c==12354 { return 222974632541968 }
+ if c==12356 { return 71761524711618 }
+ if c==12358 { return 105691231485980 }
+ if c==12360 { return 344426331176984 }
+ if c==12362 { return 240290866936978 }
+ if c==12363 { return 317906006968466 }
+ if c==12365 { return 124246152068624 }
+ if c==12367 { return 35742852581384 }
+ if c==12369 { return 36439720452676 }
+ if c==12371 { return 274895086821120 }
+ if c==12373 { return 124253412409096 }
+ if c==12375 { return 124322459422752 }
+ if c==12377 { return 36151872339848 }
+ if c==12379 { return 133051721962020 }
+ if c==12381 { return 124249375507516 }
+ if c==12383 { return 310354404555808 }
+ if c==12385 { return 123230195302160 }
+ if c==12388 { return 105691095260928 }
+ if c==12390 { return 62126735622783 }
+ if c==12392 { return 274890808987680 }
+ if c==12394 { return 93408098270354 }
+ if c==12395 { return 345813722083136 }
+ if c==12396 { return 156945037104168 }
+ if c==12397 { return 168767053936160 }
+ if c==12398 { return 53966703580444 }
+ if c==12399 { return 377082166194116 }
+ if c==12402 { return 124331119104355 }
+ if c==12405 { return 55581742203928 }
+ if c==12408 { return 35039873024 }
+ if c==12411 { return 377082166633054 }
+ if c==12414 { return 186781949640456 }
+ if c==12415 { return 56166222956912 }
+ if c==12416 { return 124340046150818 }
+ if c==12417 { return 196353509528616 }
+ if c==12418 { return 124322912418848 }
+ if c==12420 { return 70925015602984 }
+ if c==12422 { return 70669009841992 }
+ if c==12424 { return 213664976209672 }
+ if c==12425 { return 123227536359448 }
+ if c==12426 { return 35322453332258 }
+ if c==12427 { return 124056498340924 }
+ if c==12428 { return 146364504520224 }
+ if c==12429 { return 123231864620092 }
+ if c==12431 { return 194708385871392 }
+ if c==12434 { return 62141843914512 }
+ if c==12435 { return 309283061498888 }
+ return 0
+}
+@overflow(wrap)
+fn apps_code(p:u64,n:u64)->u64 needs { Hw } {
+ let c=Hw.r8(p); apps_set(13,1)
+ if c<128 { return c }
+ if c>=194 && c<=223 && n>=2 { let b=Hw.r8(p+1); if b&192==128 { apps_set(13,2); return (c&31)*64+(b&63) } }
+ if c>=224 && c<=239 && n>=3 { let b=Hw.r8(p+1); let d=Hw.r8(p+2); if b&192==128 && d&192==128 && (c!=224 || b>=160) && (c!=237 || b<160) { apps_set(13,3); return (c&15)*4096+(b&63)*64+(d&63) } }
+ if c>=240 && c<=244 && n>=4 { let b=Hw.r8(p+1); let d=Hw.r8(p+2); let e=Hw.r8(p+3); if b&192==128 && d&192==128 && e&192==128 && (c!=240 || b>=144) && (c!=244 || b<144) { apps_set(13,4); return 65533 } }
+ return 65533
+}
+@overflow(wrap)
+fn apps_emit(c:u64) needs { Hw } {
+ let n=apps_get(0); let count=if c<128 { 1u64 } else { 3u64 }
+ if n+count>32768 { apps_set(2,5); return }
+ if count==1 { Hw.w8(apps_buf()+n,c) } else { Hw.w8(apps_buf()+n,224+c/4096); Hw.w8(apps_buf()+n+1,128+(c/64)%64); Hw.w8(apps_buf()+n+2,128+c%64) }
+ apps_set(0,n+count); apps_set(1,1); apps_set(2,0); apps_set(11,0)
+}
+@overflow(wrap)
+fn apps_romaji(v:u64)->u64 {
+ if v==97 { return 12354 }
+ if v==105 { return 12356 }
+ if v==117 { return 12358 }
+ if v==101 { return 12360 }
+ if v==111 { return 12362 }
+ if v==6908019 { return 12375 }
+ if v==6908003 { return 12385 }
+ if v==7697268 { return 12388 }
+ if v==30054 { return 12405 }
+ if v==28270 { return 12435 }
+ if v==28535 { return 12434 }
+ if v==24939 { return 12363 }
+ if v==26987 { return 12365 }
+ if v==30059 { return 12367 }
+ if v==25963 { return 12369 }
+ if v==28523 { return 12371 }
+ if v==24947 { return 12373 }
+ if v==26995 { return 12375 }
+ if v==30067 { return 12377 }
+ if v==25971 { return 12379 }
+ if v==28531 { return 12381 }
+ if v==24948 { return 12383 }
+ if v==26996 { return 12385 }
+ if v==30068 { return 12388 }
+ if v==25972 { return 12390 }
+ if v==28532 { return 12392 }
+ if v==24942 { return 12394 }
+ if v==26990 { return 12395 }
+ if v==30062 { return 12396 }
+ if v==25966 { return 12397 }
+ if v==28526 { return 12398 }
+ if v==24936 { return 12399 }
+ if v==26984 { return 12402 }
+ if v==30056 { return 12405 }
+ if v==25960 { return 12408 }
+ if v==28520 { return 12411 }
+ if v==24941 { return 12414 }
+ if v==26989 { return 12415 }
+ if v==30061 { return 12416 }
+ if v==25965 { return 12417 }
+ if v==28525 { return 12418 }
+ if v==24946 { return 12425 }
+ if v==26994 { return 12426 }
+ if v==30066 { return 12427 }
+ if v==25970 { return 12428 }
+ if v==28530 { return 12429 }
+ if v==24953 { return 12420 }
+ if v==30073 { return 12422 }
+ if v==28537 { return 12424 }
+ if v==24951 { return 12431 }
+ if v==24935 { return 12364 }
+ if v==26983 { return 12366 }
+ if v==30055 { return 12368 }
+ if v==25959 { return 12370 }
+ if v==28519 { return 12372 }
+ if v==24954 { return 12374 }
+ if v==27002 { return 12376 }
+ if v==30074 { return 12378 }
+ if v==25978 { return 12380 }
+ if v==28538 { return 12382 }
+ if v==24932 { return 12384 }
+ if v==26980 { return 12386 }
+ if v==30052 { return 12389 }
+ if v==25956 { return 12391 }
+ if v==28516 { return 12393 }
+ if v==24930 { return 12400 }
+ if v==26978 { return 12403 }
+ if v==30050 { return 12406 }
+ if v==25954 { return 12409 }
+ if v==28514 { return 12412 }
+ if v==24944 { return 12401 }
+ if v==26992 { return 12404 }
+ if v==30064 { return 12407 }
+ if v==25968 { return 12410 }
+ if v==28528 { return 12413 }
+ if v==26986 { return 12376 }
+ return 0
+}

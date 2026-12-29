@@ -2,9 +2,9 @@
 
 [日本語](README.ja.md)
 
-![BloodOS boot and shell in QEMU](docs/images/bloodos.png)
+![BloodOS v0.6 desktop in QEMU](docs/images/desktop.png)
 
-An experimental x86-64 UEFI operating system with a kernel and user shell written in **[Blood 0.0.25](https://github.com/anomalyco/blood)**. Version **0.5** adds a dedicated NVMe data disk, persistent BloodFS, and execution of supported ELF applications from disk.
+An experimental x86-64 UEFI operating system with a kernel and user shell written in **[Blood 0.0.25](https://github.com/anomalyco/blood)**. Version **0.6** adds an original graphical desktop, Files, a text editor with limited Japanese input, and a terminal backed by the user shell. Persistent BloodFS and supported ELF applications remain available.
 
 BloodOS uses its own C UEFI loader and assembly hardware boundaries. It does not link an existing OS kernel, libc, or Blood’s host runtime. The official Blood compiler runs on the build host; a freestanding adapter checks the reachable LLVM IR and rejects host dependencies.
 
@@ -20,7 +20,7 @@ make
 make run
 ```
 
-Tools are extracted into `/tmp/blood-tools/root`, rather than installed system-wide. The Blood compiler is downloaded into `/tmp/blood-toolchain` and checked against a pinned SHA-256. See [advanced setup](docs/history-and-advanced.ja.md) for cache overrides and additional configurations.
+Tools are extracted into `/tmp/blood-tools/root`, rather than installed system-wide. The Blood compiler is downloaded into `/tmp/blood-toolchain` and checked against a pinned SHA-256. See [advanced setup](docs/history-and-advanced.md) for cache overrides and additional configurations.
 
 The default QEMU session uses software emulation, 256 MiB RAM, and no network. Type at `blood>` using the serial terminal or compatible keyboard input. Press Ctrl-C in the terminal to exit QEMU; `halt` stops the guest only.
 
@@ -33,6 +33,27 @@ run hello
 userbench
 smpbench
 ```
+
+## Graphical desktop
+
+```sh
+make run-desktop
+```
+
+Connect a VNC viewer to **127.0.0.1:5901**. The launcher binds VNC to loopback by default, attaches QEMU USB keyboard/mouse, and enters the desktop automatically. Keep it on loopback: the VNC session has no authentication or encryption. A local graphical QEMU window is also available with `QEMU_DISPLAY=gtk make run-desktop` when the host has GTK support. The regular `make run` serial workflow remains available; type `desktop` to enter the GUI and press Escape to return to the console.
+
+Click a window to focus it, drag its title bar to move it, use `_` to minimize and `X` to close it, and click its dock icon to open or restore it. Files opens directories and documents with a single click; UP or Backspace selects the parent. The terminal runs the existing ring-3 user shell. The compositor, window manager, Files and Editor execute in kernel mode, so their windows are not isolated user processes.
+
+Editor appends text at the end; Backspace removes the last UTF-8 codepoint. Use Save, Reload, New and the path line, or Ctrl-S, Ctrl-O, Ctrl-N and Ctrl-L. Press Enter to finish editing an ASCII absolute path. New and Reload require a repeated action to discard unsaved edits. Saving under a different existing path is refused. Enable JP ON for a small romaji-to-hiragana converter (for example `konnichiha` → `こんにちは`); this is not a general Japanese IME. There is no kanji conversion, full Unicode font, selection, undo, clipboard, or arbitrary caret navigation. Unsupported characters display a placeholder while stored UTF-8 bytes are retained. See [desktop limits and safety](docs/desktop.md).
+
+To keep GUI documents across boots, create a dedicated image outside `build/`:
+
+```sh
+python3 scripts/make-data.py "$PWD/../BloodOS-my-data.img"
+DATA_IMAGE="$PWD/../BloodOS-my-data.img" make run-desktop
+```
+
+Without `DATA_IMAGE`, Editor is an in-memory scratchpad and Save reports that a disk is required. Use the same image on later boots and open the saved document through Files. Never share one writable image between running guests.
 
 ## Try persistent storage
 
@@ -61,14 +82,15 @@ make audit
 make test
 make test-user
 make test-storage
+make test-desktop
 python3 scripts/test-storage-recovery.py
 ```
 
-These cover dependency and IR auditing, UEFI boot, user protection checks, persistence, and recovery using temporary disks. Logs are written under `build/logs/`. Additional tests cover SMP, process isolation, ELF loading, USB HID, cursor rendering, APIC modes, and high memory; see the [test and release history](docs/history-and-advanced.ja.md). Audit and emulator tests are not a proof of security or real-hardware compatibility.
+These cover dependency and IR auditing, UEFI boot, user protection checks, persistence, and recovery using temporary disks. Logs are written under `build/logs/`. Additional tests cover SMP, process isolation, ELF loading, USB HID, cursor rendering, APIC modes, and high memory; see the [test and release history](docs/history-and-advanced.md). Audit and emulator tests are not a proof of security or real-hardware compatibility.
 
 ## Scope and limits
 
-BloodOS includes ACPI CPU discovery, AP startup and parallel jobs, physical page allocation, separate user address spaces, timer-driven user context switching, and `int 0x80` system calls. Supported static ELF apps run in limited process slots. The GOP text display and relative mouse cursor are not a desktop environment.
+BloodOS includes ACPI CPU discovery, AP startup and parallel jobs, physical page allocation, separate user address spaces, timer-driven user context switching, and `int 0x80` system calls. Supported static ELF apps run in limited process slots. The fixed-size GOP desktop is experimental (1280×800 by default, maximum 1920×1200), with three built-in windows and no general GUI application ABI.
 
 BloodFS supports up to 60 entries, 32 KiB files, and 95-byte ASCII absolute paths. It uses checksums and two metadata generations; recovery may discard the latest change. Checksums detect corruption, not tampering. There are no credentials, permissions, general POSIX environment, network stack, or arbitrary Linux ELF support. The isolation boundary is experimental and unsuitable for untrusted third-party programs.
 
@@ -80,7 +102,7 @@ NVMe and USB support are limited and tested in QEMU. Real hardware, power-loss d
 - [Freestanding Blood toolchain](toolchain/README.md)
 - [Scripts](scripts/README.md) and [BloodFS format and recovery](scripts/BLOODFS.md)
 - [xHCI support and restrictions](kernel/XHCI.md)
-- [Advanced configurations and v0.2–v0.5 verification history](docs/history-and-advanced.md)
+- [Advanced configurations and v0.2–v0.6 verification history](docs/history-and-advanced.md)
 
 Build inputs include a hash-pinned Blood compiler and major-version-pinned LLVM; Debian downloads are not snapshot-pinned, so future byte-identical builds are not guaranteed. QEMU benchmark results describe emulation, not hardware performance.
 
