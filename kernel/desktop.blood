@@ -9,7 +9,7 @@ fn wx(k:u64)->u64 needs { Hw } { ds(k*8) }
 fn wy(k:u64)->u64 needs { Hw } { ds(k*8+1) }
 @overflow(wrap)
 fn desktop_open(k:u64) needs { Hw } {
- if k>0 && k<4 {
+ if k>0 && k<5 {
  dw(k*8+2,1);
  dw(0,k);
  dw(5,1) } }
@@ -24,6 +24,7 @@ fn desktop_icon(k:u64,x:u64,y:u64) needs { Hw } {
  gfx_rect(x+7,y+7,14,2,0x379b9b);
  gfx_rect(x+7,y+13,12,2,0x8b9aad);
  gfx_rect(x+7,y+19,9,2,0x8b9aad) }
+ if k==4 { gfx_rect(x,y,29,28,0x348caa); gfx_text(x+5,y+8,"WWW",0xffffff,1) }
  if k==3 {
  gfx_rect(x,y+1,29,25,0x172c43);
  gfx_text(x+4,y+7,">_",0x66ddc6,1) }
@@ -61,7 +62,7 @@ fn desktop_wallpaper() needs { Hw } {
 }
 @overflow(wrap)
 fn desktop_window(k:u64) needs { Hw } {
- if k==0 || k>3 {return}
+ if k==0 || k>4 {return}
  if ds(k*8+2)!=1 {return}
  let x=wx(k);
  let y=wy(k);
@@ -74,13 +75,14 @@ fn desktop_window(k:u64) needs { Hw } {
  desktop_icon(k,x+14,y+7)
  if k==1 {gfx_text(x+55,y+15,"Files",0x22384e,2)}
  if k==2 {gfx_text(x+55,y+15,"Editor",0x22384e,2)}
+ if k==4 {gfx_text(x+55,y+15,"Web",0x22384e,2)}
  if k==3 {gfx_text(x+55,y+15,"Terminal",0x22384e,2)}
  gfx_rect(x+w-76,y+12,24,20,0xeaf0f4);
  gfx_rect(x+w-69,y+23,10,2,0x52687b)
  gfx_rect(x+w-42,y+12,24,20,if focused {0xf8ded9}else{0xe0e7ee})
  gfx_text(x+w-35,y+16,"X",0x965f5b,1)
  gfx_rect(x,y+39,w,1,0xd3dee7)
- if k<3 {apps_draw(k,x+1,y+40,w-2,h-41)} else {desktop_terminal_draw(x+1,y+40,w-2,h-41)}
+ if k==4 {web_draw(x+1,y+40,w-2,h-41)} else if k<3 {apps_draw(k,x+1,y+40,w-2,h-41)} else {desktop_terminal_draw(x+1,y+40,w-2,h-41)}
 }
 @overflow(wrap)
 fn desktop_draw() needs { Hw } {
@@ -89,14 +91,14 @@ fn desktop_draw() needs { Hw } {
  gfx_text(24,13,"BLOOD",0xffffff,2)
  gfx_rect(102,11,3,17,0x5bcab9);
  gfx_text(122,15,"DESKTOP",0x9db7c7,1)
- gfx_text(gfx_width()-262,15,"USB  /  LOCAL  /  v0.6",0xc7dae4,1)
- for k in 1..4 {if k!=ds(0) {desktop_window(k)}}
+ gfx_text(gfx_width()-262,15,"USB  /  HTTP   /  v0.7",0xc7dae4,1)
+ for k in 1..5 {if k!=ds(0) {desktop_window(k)}}
  desktop_window(ds(0))
  let dx=gfx_width()/2-122
  let dy=gfx_height()-72
- gfx_rect(dx+4,dy+5,244,58,0x163247);
- gfx_rect(dx,dy,244,58,0xf0f4f5)
- for k in 1..4 {
+ gfx_rect(dx+4,dy+5,320,58,0x163247);
+ gfx_rect(dx,dy,320,58,0xf0f4f5)
+ for k in 1..5 {
  let ix=dx+23+(k-1)*76
  desktop_icon(k,ix,dy+12);
  gfx_rect(ix+9,dy+46,10,3,if ds(k*8+2)==1 {0x28a99d}else{0xc9d5db})}
@@ -125,13 +127,13 @@ fn desktop_mouse(mx:u64,my:u64,buttons:u64) needs { Hw } {
  dw(3,1)
  let dx=gfx_width()/2-122
  let dy=gfx_height()-72
- if my>=dy && my<dy+58 && mx>=dx && mx<dx+244 {
+ if my>=dy && my<dy+58 && mx>=dx && mx<dx+320 {
  let k=(mx-dx)/76+1
- if k<4 {desktop_open(k)}
+ if k<5 {desktop_open(k)}
  return}
  // Focused window is hit tested first, followed by the remaining windows.
- for pass in 0..4 {
- let k=if pass==0 {ds(0)}else{4-pass}
+ for pass in 0..5 {
+ let k=if pass==0 {ds(0)}else{5-pass}
  if k>0 && ds(k*8+2)==1 {
  let x=wx(k);
  let y=wy(k);
@@ -142,7 +144,7 @@ fn desktop_mouse(mx:u64,my:u64,buttons:u64) needs { Hw } {
  dw(0,0)} else {if mx>=x+w-80 {dw(k*8+2,2);
  dw(0,0)}else{dw(4,k);
  dw(6,mx-x);
- dw(7,my-y)}}} else {if k<3 {apps_mouse(k,mx,my,buttons,x+1,y+40,w-2,h-41)}}
+ dw(7,my-y)}}} else {if k==4 {web_mouse(mx,my,x+1,y+40)} else if k<3 {apps_mouse(k,mx,my,buttons,x+1,y+40,w-2,h-41)}}
  return
  }}}
 }
@@ -150,6 +152,7 @@ fn desktop_mouse(mx:u64,my:u64,buttons:u64) needs { Hw } {
 fn desktop_key(c:u64)->u64 needs { Hw } {
  if c==27 {gfx_shutdown();
  return 0}
+ if ds(0)==4 {web_key(c); desktop_window(4); gfx_present(); return 0}
  if ds(0)<3 && ds(0)>0 {let focused=ds(0); apps_key(focused,c);
  if ds(0)==focused {desktop_window(focused); gfx_present()} else {desktop_draw()};
  return 0}
@@ -215,6 +218,7 @@ fn desktop_start()->u64 needs { Hw } {
  dw(26,0);
  dw(27,780);
  dw(28,440)
+ dw(32,110); dw(33,100); dw(34,0); dw(35,850); dw(36,500); web_init()
  dw(0,2); dw(1,gfx_width()/2); dw(2,gfx_height()/2);
  dw(98,606);
  apps_init()

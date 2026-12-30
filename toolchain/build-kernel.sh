@@ -15,7 +15,7 @@ case "${BLOOD_XHCI_INTEL:-0}" in
  1) XHCI_INTEL=true ;;
  *) echo 'BLOOD_XHCI_INTEL must be 0 or 1' >&2; exit 1 ;;
 esac
-cat kernel/main.blood kernel/xhci.blood kernel/nvme.blood kernel/bloodfs.blood kernel/graphics.blood kernel/desktop.blood kernel/desktop-apps.blood > build/kernel-source/kernel/main.blood
+cat kernel/main.blood kernel/ethernet.blood kernel/http.blood kernel/web.blood kernel/xhci.blood kernel/nvme.blood kernel/bloodfs.blood kernel/graphics.blood kernel/desktop.blood kernel/desktop-apps.blood > build/kernel-source/kernel/main.blood
 printf '\nfn xhci_intel_enabled() -> bool { %s }\n' "$XHCI_INTEL" >> build/kernel-source/kernel/main.blood
 (cd build/kernel-source && BLOOD_CPU=generic "$BLOOD_TOOLCHAIN/blood" build --emit ir -o ../blood-ir)
 python3 toolchain/freestanding.py build/blood-ir build/kernel.ll --exports kernel_main ap_main kernel_syscall kernel_user_fault kernel_tick kernel_console_byte kernel_reschedule kernel_fault_resume

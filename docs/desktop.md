@@ -1,8 +1,8 @@
-# Desktop v0.6: operation, persistence and limits
+# Desktop v0.7: operation, persistence and limits
 
 `make run-desktop` builds and boots the real BloodOS kernel with a QEMU USB keyboard and relative mouse. The launcher waits for the user shell and enters `desktop`. Its default VNC endpoint is `127.0.0.1:5901` (QEMU notation `127.0.0.1:1`). It is unauthenticated and unencrypted; retain the loopback binding. `DESKTOP_VNC` overrides the address; `QEMU_DISPLAY=gtk` selects a local display instead when supported. Ctrl-C stops QEMU. Escape leaves GUI mode and returns to the console.
 
-The desktop uses original Blood framebuffer rendering and window management, with Files, Editor and Terminal. Click the dock to open or restore a window, click a window to focus, drag the title bar, and use `_` / `X` to minimize / close. Window geometry is fixed except for movement. The default screen is 1280×800 and supported framebuffer bounds are at most 1920×1200. There is no accelerated graphics, arbitrary window resizing, general GUI application ABI, network desktop service, or host desktop integration.
+The desktop uses original Blood framebuffer rendering and window management, with Files, Editor, Terminal and Web. See [network and Web](network.md) for the opt-in local HTTP demo. Click the dock to open or restore a window, click a window to focus, drag the title bar, and use `_` / `X` to minimize / close. Window geometry is fixed except for movement. The default screen is 1280×800 and supported framebuffer bounds are at most 1920×1200. There is no accelerated graphics, arbitrary window resizing, general GUI application ABI, network desktop service, or host desktop integration.
 
 The compositor, window manager, Files and Editor run in **kernel mode**. They are trusted parts of the kernel, not isolated GUI user processes. Terminal forwards input to and displays output from the existing **ring-3 user shell** and its syscall path. A GUI screenshot does not demonstrate application isolation. The experimental user process boundary is unsuitable for untrusted programs.
 
@@ -14,7 +14,7 @@ Editor is a small append-only text editor. It appends at the end, wraps lines, f
 
 A dedicated image must be attached with `DATA_IMAGE` for persistence. Create it with `scripts/make-data.py`; keep it outside `build/`, because `make clean` removes that directory. Without a disk, Editor is a scratchpad and Save reports that persistence is unavailable. Failed saves retain the document in memory. A successful Save writes BloodFS; reopen with Files after a cold boot to check the result. Keep backups and never attach an image writable to multiple simultaneous guests.
 
-BloodFS has 60 entries, 32 KiB per file and 95-byte ASCII absolute paths. These limits also apply to the editor. Checksummed two-generation metadata provides limited recovery, not authentication, encryption or a power-loss guarantee. Recovery can discard the latest change. No credentials, permissions, network stack, general POSIX environment or arbitrary Linux ELF support are provided. USB and NVMe are tested in QEMU; general real hardware compatibility remains unverified. Intel xHCI is experimental. Boot USB images and data images are separate; writing a boot image to a physical disk erases that disk.
+BloodFS has 60 entries, 32 KiB per file and 95-byte ASCII absolute paths. These limits also apply to the editor. Checksummed two-generation metadata provides limited recovery, not authentication, encryption or a power-loss guarantee. Recovery can discard the latest change. No credentials, permissions, TLS, general POSIX environment or arbitrary Linux ELF support are provided. USB and NVMe are tested in QEMU; general real hardware compatibility remains unverified. Intel xHCI is experimental. Boot USB images and data images are separate; writing a boot image to a physical disk erases that disk.
 
 ## Japanese input
 

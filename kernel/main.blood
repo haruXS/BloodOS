@@ -2,6 +2,7 @@ namespace bloodos
 
 // The only machine operations are imported. Boot, ACPI, SMP and shell policy are Blood.
 extern service Hw {
+ fn netbase() -> u64 = "hw_net_arena"
  fn desktop() -> u64 = "hw_desktop_arena"
  fn deskapps() -> u64 = "hw_deskapps_arena"
  fn copy32(src:u64,dst:u64,count:u64) = "hw_copy32"
@@ -783,6 +784,10 @@ fn meminfo() needs { Hw } {
 // Historical relative `note` remains RAMFS through syscalls 4/5/6.
 @overflow(wrap)
 fn vfscall(op: u64, path: u64, size: u64) -> u64 needs { Hw } {
+ if op >= 6 && op <= 10 {
+ if size == 0 || size > 120 || !userrange(path,size,false) { return 0xffffffffffffffff }
+ return web_command(op,path,size)
+ }
  if size == 0 || size > 120 || !userrange(path,size,false) || Hw.r8(path) != 47 { return 0xffffffffffffffff }
  let length=size
  if op == 3 { for i in 0..size { if length == size && Hw.r8(path+i) == 32 { length=i } } }
@@ -940,6 +945,7 @@ pub fn kernel_main(info: u64) {
  for index in 0..rd(24) { let id = Hw.r64(0x9200+index*8); if id != Hw.apicid() { startcpu(id) } }
  delay()
  provide { Usb } { xhci_init() }
+ let network=net_init()
  let mounted=fs_init(); Hw.text([66u8,76,79,79,68,70,83,32]); number(if mounted { 1u64 } else { 0u64 }); if mounted { Hw.text([32u8,109,111,117,110,116,101,100]) } else { Hw.text([32u8,117,110,97,118,97,105,108,97,98,108,101]) }; nl()
  initusermode()
  cpuinfo(); meminfo(); pciinventory(); Hw.text([66u8, 76, 79, 79, 68, 79, 83, 32, 82, 69, 65, 68, 89, 13, 10]); Hw.enteruser()

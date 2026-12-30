@@ -754,3 +754,10 @@ hw_fill32:
  cld
  rep stosl
  ret
+
+.section .text
+.global hw_net_arena
+hw_net_arena: lea net_arena(%rip),%rax; ret
+.section .bss
+.balign 4096
+net_arena: .skip 262144

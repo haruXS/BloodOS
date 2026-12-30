@@ -81,3 +81,7 @@ so the guest rejection path can be exercised.
 ## v0.6 graphical desktop
 
 `make run-desktop` starts the desktop with emulated USB keyboard/mouse and VNC bound to `127.0.0.1:5901`. Set `DATA_IMAGE` explicitly to persist editor documents. `make test-desktop` exercises genuine USB Japanese input, GUI Save, exact UTF-8 disk bytes, cold boot and Files reopen. See [desktop operation and limits](../docs/desktop.md).
+
+## v0.7 local networking
+
+`BLOOD_NET=1 make run` or `BLOOD_NET=1 make run-desktop` attaches QEMU E1000 user networking; the guest starts offline until `net on` or Web Online. Defaults have no NIC. `python3 scripts/test-web.py --serve` serves a loopback demo (host `http://127.0.0.1:8000/`, guest `http://10.0.2.2:8000/`). Use trusted local content only. See [network setup and limits](../docs/network.md) for HTTP-only behavior and commands. `make test-http test-web test-dns test-download` runs local integration checks; keep port 8000 free for test-web.

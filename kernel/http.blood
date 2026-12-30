@@ -1,0 +1,137 @@
+// Original single-connection TCP/HTTP client. All memory belongs to the network arena.
+// Limits: 57,344 response bytes, 2,048 request bytes, one in-flight TCP segment.
+@overflow(wrap)
+fn hs(n:u64)->u64 needs {Hw} {Hw.r64(Hw.netbase()+131072+n*8)}
+@overflow(wrap)
+fn hw(n:u64,v:u64) needs {Hw} {Hw.w64(Hw.netbase()+131072+n*8,v)}
+fn http_status()->u64 needs {Hw} {hs(12)}
+fn http_error()->u64 needs {Hw} {hs(13)}
+@overflow(wrap)
+fn http_body()->u64 needs {Hw} {Hw.netbase()+204800}
+fn http_body_len()->u64 needs {Hw} {hs(14)}
+@overflow(wrap)
+fn ht16(p:u64)->u64 needs {Hw} {(Hw.r8(p)<<8)|Hw.r8(p+1)}
+@overflow(wrap)
+fn ht32(p:u64)->u64 needs {Hw} {(ht16(p)<<16)|ht16(p+2)}
+@overflow(wrap)
+fn hp16(p:u64,v:u64) needs {Hw} {Hw.w8(p,v>>8);Hw.w8(p+1,v&255)}
+@overflow(wrap)
+fn hp32(p:u64,v:u64) needs {Hw} {hp16(p,v>>16);hp16(p+2,v&65535)}
+@overflow(wrap)
+fn http_tcp_sum(src:u64,dst:u64,p:u64,len:u64)->u64 needs {Hw} {
+ let sum=(src>>16)+(src&65535)+(dst>>16)+(dst&65535)+6+len
+ let i=0u64;while i+1<len {sum+=ht16(p+i);i+=2};if i<len {sum+=Hw.r8(p+i)<<8}
+ while sum>65535 {sum=(sum&65535)+(sum>>16)};65535-sum
+}
+@overflow(wrap)
+fn http_send(flags:u64,seq:u64,payload:u64,len:u64)->u64 needs {Hw} {
+ let p=Hw.netbase()+137216
+ for i in 0..20u64 {Hw.w8(p+i,0)}
+ hp16(p,hs(2));hp16(p+2,hs(1));hp32(p+4,seq);hp32(p+8,hs(4));Hw.w8(p+12,80);Hw.w8(p+13,flags);hp16(p+14,32768)
+ for i in 0..len {Hw.w8(p+20+i,Hw.r8(payload+i))}
+ hp16(p+16,http_tcp_sum(net_local_ip(),hs(0),p,len+20));net_send_ipv4(hs(0),6,p,len+20)
+}
+@overflow(wrap)
+fn http_tcp_receive(src:u64,p:u64,len:u64) needs {Hw} {
+ if hs(5)==0 || src!=hs(0) || len<20 || len>1500 {return}
+ if ht16(p)!=hs(1) || ht16(p+2)!=hs(2) || http_tcp_sum(src,net_local_ip(),p,len)!=0 {return}
+ let header=(Hw.r8(p+12)>>4)*4;if header<20 || header>len {return}
+ let flags=Hw.r8(p+13);let seq=ht32(p+4);let ack=ht32(p+8)
+ if flags&4!=0 {hw(13,6);hw(5,0);return}
+ if hs(5)==1 {if flags&18==18 && ack==hs(3) {hw(4,(seq+1)&0xffffffff);hw(5,2);let _=http_send(16,hs(3),0,0)};return}
+ if flags&16==0 || ack>hs(3) {return}
+ if ack==hs(3) {hw(8,1)}
+ let size=len-header
+ if size>0 {
+ if seq!=hs(4) {let _=http_send(16,hs(3),0,0);return}
+ if hs(6)+size>57344 {hw(13,7);hw(5,0);return}
+ for i in 0..size {Hw.w8(Hw.netbase()+147456+hs(6)+i,Hw.r8(p+header+i))}
+ hw(6,hs(6)+size);hw(4,(hs(4)+size)&0xffffffff);hw(9,hs(9)+1)
+ }
+ if flags&1!=0 && (seq+size)&0xffffffff==hs(4) {hw(4,(hs(4)+1)&0xffffffff);hw(7,1)}
+ if size>0 || flags&1!=0 {let _=http_send(16,hs(3),0,0)}
+}
+@overflow(wrap)
+fn http_equal(p:u64,len:u64,kind:u64)->bool needs {Hw} {
+ let size=0u64;let a=0u64;let b=0u64;let c=0u64
+ if kind==0 {size=5;a=203750143080u64;b=0u64;c=0u64}
+ if kind==1 {size=14;a=3275364211029340003u64;b=114849160783212u64;c=0u64}
+ if kind==2 {size=17;a=8243107338930713204u64;b=7956000646299018541u64;c=103u64}
+ if kind==3 {size=7;a=28259009760159843u64;b=0u64;c=0u64}
+ if kind==4 {size=8;a=3400000511170344040u64;b=0u64;c=0u64}
+ if kind==5 {size=7;a=13281251946689640u64;b=0u64;c=0u64}
+ if len!=size {return false};for i in 0..len {let actual=Hw.r8(p+i);if actual>=65 && actual<=90 {actual+=32};let word=if i<8 {a}else{if i<16 {b}else{c}};if actual!=((word>>((i%8)*8))&255) {return false}};true
+}
+@overflow(wrap)
+fn http_parse()->u64 needs {Hw} {
+ let p=Hw.netbase()+147456;let len=hs(6);if len<12 {return 0}
+ if !http_equal(p,5,0) || Hw.r8(p+5)!=49 || Hw.r8(p+6)!=46 || (Hw.r8(p+7)!=48 && Hw.r8(p+7)!=49) || Hw.r8(p+8)!=32 {hw(13,8);return 2}
+ let status=0u64;for i in 9..12u64 {let c=Hw.r8(p+i);if c<48 || c>57 {hw(13,8);return 2};status=status*10+c-48};hw(12,status)
+ let start=0u64;for i in 0..len {if i+3<len && ht32(p+i)==0x0d0a0d0a {start=i+4;break}}
+ if start==0 {if len>8192 {hw(13,8);return 2};return 0}
+ if start>8192 || (Hw.r8(p+12)!=32 && ht16(p+12)!=3338) {hw(13,8);return 2}
+ let content=57345u64;let chunked=0u64;let line=0u64
+ while line+2<start {
+ let end=line;while end+1<start && ht16(p+end)!=3338 {end+=1}
+ let colon=line;while colon<end && Hw.r8(p+colon)!=58 {colon+=1}
+ if colon<end {
+ let value=colon+1;while value<end && Hw.r8(p+value)==32 {value+=1}
+ if http_equal(p+line,colon-line,1) {
+ if content!=57345 {hw(13,8);return 2};content=0;if value==end {hw(13,8);return 2}
+ for i in value..end {let c=Hw.r8(p+i);if c<48 || c>57 || content>57344 {hw(13,8);return 2};content=content*10+c-48}
+ if content>57344 {hw(13,7);return 2}
+ }
+ if http_equal(p+line,colon-line,2) {if chunked!=0 || !http_equal(p+value,end-value,3) {hw(13,9);return 2};chunked=1}
+ };line=end+2
+ }
+ if chunked!=0 {
+ if content!=57345 {hw(13,8);return 2}
+ let cursor=start;let output=0u64
+ while cursor<len {
+ let size=0u64;let digits=0u64
+ while cursor<len && Hw.r8(p+cursor)!=13 {
+ let c=Hw.r8(p+cursor);let digit=if c>=48 && c<=57 {c-48} else {if c>=65 && c<=70 {c-55} else {if c>=97 && c<=102 {c-87} else {16u64}}}
+ if digit>15 || digits>=8 {hw(13,8);return 2};size=size*16+digit;digits+=1;cursor+=1
+ }
+ if cursor+1>=len {return 0};if digits==0 || ht16(p+cursor)!=3338 {hw(13,8);return 2};cursor+=2
+ if size==0 {if cursor+1>=len {return 0};if ht16(p+cursor)!=3338 {hw(13,9);return 2};if cursor+2!=len {hw(13,8);return 2};hw(14,output);return 1}
+ if output+size>57344 {hw(13,7);return 2};if cursor+size+2>len {return 0}
+ for i in 0..size {Hw.w8(http_body()+output+i,Hw.r8(p+cursor+i))};output+=size;cursor+=size
+ if ht16(p+cursor)!=3338 {hw(13,8);return 2};cursor+=2
+ };return 0
+ }
+ let count=len-start
+ if content!=57345 {if count<content {return 0};if count!=content {hw(13,8);return 2}} else {if hs(7)==0 {return 0};content=count}
+ for i in 0..content {Hw.w8(http_body()+i,Hw.r8(p+start+i))};hw(14,content);1
+}
+// Errors: 1 URL, 2 HTTPS unsupported, 3 offline, 4 DNS, 5 timeout,
+// 6 reset, 7 capacity, 8 invalid response, 9 unsupported transfer encoding.
+@overflow(wrap)
+fn http_get(url:u64,len:u64)->u64 needs {Hw} {
+ for i in 0..20u64 {hw(i,0)}
+ if len>=8 && http_equal(url,8,4) {hw(13,2);return 0}
+ if len<8 || len>1024 || !http_equal(url,7,5) {hw(13,1);return 0}
+ if net_online()==0 {hw(13,3);return 0}
+ for i in 0..len {let c=Hw.r8(url+i);if c<33 || c>126 || c==35 {hw(13,1);return 0}}
+ let end=7u64;while end<len && Hw.r8(url+end)!=47 {end+=1}
+ let colon=7u64;while colon<end && Hw.r8(url+colon)!=58 {colon+=1}
+ if colon==7 {hw(13,1);return 0}
+ let port=80u64;if colon<end {port=0;if colon+1==end {hw(13,1);return 0};for i in colon+1..end {let c=Hw.r8(url+i);if c<48 || c>57 || port>65535 {hw(13,1);return 0};port=port*10+c-48};if port==0 || port>65535 {hw(13,1);return 0}}
+ let ip=net_resolve(url+7,colon-7);if ip==0 {hw(13,4);return 0}
+ hw(0,ip);hw(1,port);hw(2,49152+(Hw.tsc()%16384));hw(3,((Hw.tsc()&0x0fffffff)+1));hw(5,1)
+ let request=Hw.netbase()+135168;let n=0u64
+ for byte in [71u8,69,84,32] {Hw.w8(request+n,byte.to_u64());n+=1}
+ if end==len {Hw.w8(request+n,47);n+=1} else {for i in end..len {Hw.w8(request+n,Hw.r8(url+i));n+=1}}
+ for byte in [32u8,72,84,84,80,47,49,46,48,13,10,72,111,115,116,58,32] {Hw.w8(request+n,byte.to_u64());n+=1}
+ for i in 7..end {Hw.w8(request+n,Hw.r8(url+i));n+=1}
+ for byte in [13u8,10,67,111,110,110,101,99,116,105,111,110,58,32,99,108,111,115,101,13,10,65,99,99,101,112,116,58,32,42,47,42,13,10,13,10] {Hw.w8(request+n,byte.to_u64());n+=1}
+ if n>1460 {hw(13,1);hw(5,0);return 0}
+ let initial=hs(3)-1
+ for attempt in 0..4u64 {let _=http_send(2,initial,0,0);for tick in 0..400000u64 {net_poll();if hs(5)!=1 {break};Hw.pause()};if hs(5)!=1 {break}}
+ if hs(5)!=2 {hw(5,0);if hs(13)==0 {hw(13,5)};return 0}
+ let seq=hs(3);hw(3,(seq+n)&0xffffffff)
+ for attempt in 0..4u64 {let _=http_send(24,seq,request,n);for tick in 0..400000u64 {net_poll();if hs(8)!=0 || hs(5)==0 {break};Hw.pause()};if hs(8)!=0 || hs(5)==0 {break}}
+ let seen=0u64;let finished=0u64
+ for tick in 0..4000000u64 {net_poll();if hs(5)==0 {break};if (hs(6)>0 || hs(7)!=0) && (seen!=hs(9) || finished!=hs(7)) {seen=hs(9);finished=hs(7);let result=http_parse();if result==0 && hs(7)!=0 {hw(13,8);let _=http_send(20,hs(3),0,0);hw(5,0);return 0};if result!=0 {let _=http_send(17,hs(3),0,0);hw(5,0);return if result==1 {1u64} else {0u64}}};Hw.pause()}
+ let _=http_send(20,hs(3),0,0);hw(5,0);if hs(13)==0 {hw(13,5)};0
+}

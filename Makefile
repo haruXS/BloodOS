@@ -22,7 +22,7 @@ test: all
 clean:
 	rm -rf build build-ir
 
-build/kernel.o: kernel/graphics.blood kernel/desktop.blood kernel/desktop-apps.blood kernel/main.blood kernel/xhci.blood kernel/nvme.blood kernel/bloodfs.blood package.blood toolchain/freestanding.py toolchain/build-kernel.sh
+build/kernel.o: kernel/web.blood kernel/ethernet.blood kernel/http.blood kernel/graphics.blood kernel/desktop.blood kernel/desktop-apps.blood kernel/main.blood kernel/xhci.blood kernel/nvme.blood kernel/bloodfs.blood package.blood toolchain/freestanding.py toolchain/build-kernel.sh
 	./toolchain/build-kernel.sh
 build/hardware.o: runtime/hardware.S
 	mkdir -p build
@@ -99,3 +99,15 @@ run-desktop: all
 .PHONY: test-desktop
 test-desktop: all
 	python3 scripts/test-desktop.py
+
+.PHONY: test-http
+test-http: all
+	python3 scripts/test-http.py
+
+.PHONY: test-download test-web test-dns
+test-download: all
+	python3 scripts/test-download.py
+test-web: all
+	python3 scripts/test-web.py
+test-dns: all
+	python3 scripts/test-dns.py

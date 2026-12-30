@@ -25,7 +25,12 @@ if [ -n "${DATA_IMAGE:-}" ]; then
 "*) echo 'DATA_IMAGE cannot contain commas or newlines' >&2; exit 1;; esac
  set -- -drive "file=$DATA_IMAGE,format=raw,if=none,id=blooddata" -device nvme,drive=blooddata,serial=BLOODOS-DATA "$@"
 fi
-set -- qemu-system-x86_64 -L "$BLOOD_TOOLS/usr/share/seabios" -L "$BLOOD_TOOLS/usr/share/qemu" -nic none -machine q35 -cpu "${QEMU_CPU:-max}" -m "${MEMORY:-256M}" -object "memory-backend-ram,id=ram0,size=${MEMORY:-256M},reserve=off" -machine memory-backend=ram0 -smp "${CPUS:-4}" -drive if=pflash,format=raw,unit=0,readonly=on,file="$BLOOD_TOOLS/usr/share/OVMF/OVMF_CODE_4M.fd" -drive if=pflash,format=raw,unit=1,file="$RUN_DIR/OVMF_VARS.fd" -drive format=raw,file="$RUN_DIR/esp.img" -display none -serial "${SERIAL_BACKEND:-stdio}" -monitor none -no-reboot -no-shutdown "$@"
+case "${BLOOD_NET:-0}" in
+ 0) set -- -nic none "$@" ;;
+ 1) set -- -netdev user,id=bloodnet -device e1000,netdev=bloodnet,romfile= "$@" ;;
+ *) echo 'BLOOD_NET must be 0 or 1' >&2; exit 1 ;;
+esac
+set -- qemu-system-x86_64 -L "$BLOOD_TOOLS/usr/share/seabios" -L "$BLOOD_TOOLS/usr/share/qemu" -machine q35 -cpu "${QEMU_CPU:-max}" -m "${MEMORY:-256M}" -object "memory-backend-ram,id=ram0,size=${MEMORY:-256M},reserve=off" -machine memory-backend=ram0 -smp "${CPUS:-4}" -drive if=pflash,format=raw,unit=0,readonly=on,file="$BLOOD_TOOLS/usr/share/OVMF/OVMF_CODE_4M.fd" -drive if=pflash,format=raw,unit=1,file="$RUN_DIR/OVMF_VARS.fd" -drive format=raw,file="$RUN_DIR/esp.img" -display none -serial "${SERIAL_BACKEND:-stdio}" -monitor none -no-reboot -no-shutdown "$@"
 
 if [ -n "${DATA_IMAGE:-}" ]; then
  python3 scripts/validate-data.py ${DATA_TEST_ONLY:+"$DATA_TEST_ONLY"} "$DATA_IMAGE" "$@"

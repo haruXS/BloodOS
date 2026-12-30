@@ -4,7 +4,7 @@
 
 ![BloodOS v0.6 desktop in QEMU](docs/images/desktop.png)
 
-An experimental x86-64 UEFI operating system with a kernel and user shell written in **[Blood 0.0.25](https://github.com/anomalyco/blood)**. Version **0.6** adds an original graphical desktop, Files, a text editor with limited Japanese input, and a terminal backed by the user shell. Persistent BloodFS and supported ELF applications remain available.
+An experimental x86-64 UEFI operating system with a kernel and user shell written in **[Blood 0.0.25](https://github.com/anomalyco/blood)**. Version **0.7** adds an opt-in E1000 network stack, bounded HTTP client, and a Web window to the original graphical desktop, Files, a text editor with limited Japanese input, and a terminal backed by the user shell. Persistent BloodFS and supported ELF applications remain available.
 
 BloodOS uses its own C UEFI loader and assembly hardware boundaries. It does not link an existing OS kernel, libc, or Blood’s host runtime. The official Blood compiler runs on the build host; a freestanding adapter checks the reachable LLVM IR and rejects host dependencies.
 
@@ -55,6 +55,27 @@ DATA_IMAGE="$PWD/../BloodOS-my-data.img" make run-desktop
 
 Without `DATA_IMAGE`, Editor is an in-memory scratchpad and Save reports that a disk is required. Use the same image on later boots and open the saved document through Files. Never share one writable image between running guests.
 
+## Try local HTTP and Web
+
+![BloodOS v0.7 Web window in QEMU](docs/images/web.png)
+
+In one host terminal, start the loopback-only demo server:
+
+```sh
+python3 scripts/test-web.py --serve
+```
+
+In another terminal, attach an optional dedicated data image and start the guest:
+
+```sh
+BLOOD_NET=1 make run-desktop
+# For saving: DATA_IMAGE="$PWD/../BloodOS-my-data.img" BLOOD_NET=1 make run-desktop
+```
+
+Open Terminal and run `net on`, then click Web. Enter `http://10.0.2.2:8000/` and press Enter. The host URL is `http://127.0.0.1:8000/`; the guest uses QEMU's host gateway `10.0.2.2`. `BLOOD_NET=1` attaches the emulated NIC; the guest still starts offline until `net on`. The default launcher attaches no NIC. The Web window supports an editable address (Ctrl-L), Reload, one-step Back, first-link navigation and `j`/`k` scrolling. Save writes a new `/download.html` on BloodFS and refuses an existing file.
+
+The serial shell also supports `netinfo`, `net on`, `net off`, `get http://10.0.2.2:8000/`, and `download http://10.0.2.2:8000/ /page.html`. Use only trusted local demo content: networking and Web run in the experimental kernel. HTTP is plaintext; HTTPS is explicitly rejected. There is no JavaScript, CSS layout, images, forms, cookies or general browser compatibility. See [network setup, tests and limits](docs/network.md).
+
 ## Try persistent storage
 
 Create a new dedicated data image after building. The image creator refuses to overwrite an existing file.
@@ -83,6 +104,10 @@ make test
 make test-user
 make test-storage
 make test-desktop
+make test-http
+make test-web
+make test-dns
+make test-download
 python3 scripts/test-storage-recovery.py
 ```
 
@@ -90,14 +115,15 @@ These cover dependency and IR auditing, UEFI boot, user protection checks, persi
 
 ## Scope and limits
 
-BloodOS includes ACPI CPU discovery, AP startup and parallel jobs, physical page allocation, separate user address spaces, timer-driven user context switching, and `int 0x80` system calls. Supported static ELF apps run in limited process slots. The fixed-size GOP desktop is experimental (1280×800 by default, maximum 1920×1200), with three built-in windows and no general GUI application ABI.
+BloodOS includes ACPI CPU discovery, AP startup and parallel jobs, physical page allocation, separate user address spaces, timer-driven user context switching, and `int 0x80` system calls. Supported static ELF apps run in limited process slots. The fixed-size GOP desktop is experimental (1280×800 by default, maximum 1920×1200), with four built-in windows and no general GUI application ABI.
 
-BloodFS supports up to 60 entries, 32 KiB files, and 95-byte ASCII absolute paths. It uses checksums and two metadata generations; recovery may discard the latest change. Checksums detect corruption, not tampering. There are no credentials, permissions, general POSIX environment, network stack, or arbitrary Linux ELF support. The isolation boundary is experimental and unsuitable for untrusted third-party programs.
+BloodFS supports up to 60 entries, 32 KiB files, and 95-byte ASCII absolute paths. It uses checksums and two metadata generations; recovery may discard the latest change. Checksums detect corruption, not tampering. There are no credentials, permissions, general POSIX environment, TLS, or arbitrary Linux ELF support. The isolation boundary is experimental and unsuitable for untrusted third-party programs.
 
 NVMe and USB support are limited and tested in QEMU. Real hardware, power-loss durability, and general controller compatibility remain unverified. The default xHCI driver targets QEMU; optional Intel support is experimental. Boot images and data images are separate. Writing a boot image to USB erases the target disk; review the [USB guidance](docs/history-and-advanced.md) first. Project image scripts do not write host block devices.
 
 ## Documentation
 
+- [Network and Web](docs/network.md)
 - [UEFI loader](boot/README.md)
 - [Freestanding Blood toolchain](toolchain/README.md)
 - [Scripts](scripts/README.md) and [BloodFS format and recovery](scripts/BLOODFS.md)

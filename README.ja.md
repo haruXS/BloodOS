@@ -4,7 +4,7 @@
 
 ![QEMU 上の BloodOS v0.6 デスクトップ](docs/images/desktop.png)
 
-**[Blood 0.0.25](https://github.com/anomalyco/blood)** でカーネルとユーザーシェルを作る、x86-64 UEFI 向けの実験 OS です。**v0.6** は独自のデスクトップ、Files、限定的な日本語入力を備えた Editor、ユーザーシェルに接続する Terminal を追加しています。永続 BloodFS と対応 ELF の実行も利用できます。
+**[Blood 0.0.25](https://github.com/anomalyco/blood)** でカーネルとユーザーシェルを作る、x86-64 UEFI 向けの実験 OS です。**v0.7** はオプトインの E1000 ネットワーク、容量制限付き HTTP クライアント、Web ウィンドウを追加しています。独自のデスクトップ、Files、限定的な日本語入力を備えた Editor、ユーザーシェルに接続する Terminal も利用できます。永続 BloodFS と対応 ELF の実行も利用できます。
 
 UEFI ローダーは独自の C、ハードウェア境界はアセンブリです。既存 OS カーネル、libc、Blood のホスト用ランタイムはリンクしません。公式 Blood コンパイラはホストで実行し、freestanding adapter が到達可能な LLVM IR を検査してホスト依存を拒否します。
 
@@ -53,6 +53,27 @@ DATA_IMAGE="$PWD/../BloodOS-my-data.img" make run-desktop
 
 `DATA_IMAGE` なしではメモリー内のメモ帳となり、Save はディスクが必要と表示します。保存した文書は次回起動後に Files から開きます。一つの書込み可能イメージを複数のゲストで同時使用しないでください。
 
+## ローカル HTTP と Web を試す
+
+![QEMU 上の BloodOS v0.7 Web](docs/images/web.png)
+
+ホストの端末でループバック専用のデモサーバーを起動します。
+
+```sh
+python3 scripts/test-web.py --serve
+```
+
+別の端末で起動します。保存には専用 BloodFS データイメージが必要です。
+
+```sh
+BLOOD_NET=1 make run-desktop
+# 保存する場合: DATA_IMAGE="$PWD/../BloodOS-my-data.img" BLOOD_NET=1 make run-desktop
+```
+
+Terminal で `net on` を実行し、Web を開き、`http://10.0.2.2:8000/` を入力して Enter を押します。ホスト側 URL は `http://127.0.0.1:8000/` ですが、ゲスト側では QEMU のホストゲートウェイ `10.0.2.2` を使います。`BLOOD_NET=1` は NIC を接続する指定です。ゲストは `net on` までオフラインです。既定では NIC 自体を接続しません。Ctrl-L でアドレス編集、Reload、直前のページへの Back、最初のリンクへの移動、`j` / `k` でスクロールできます。Save は BloodFS の新規 `/download.html` に保存し、既存ファイルは上書きしません。
+
+シリアルシェルでも `netinfo`、`net on`、`net off`、`get http://10.0.2.2:8000/`、`download http://10.0.2.2:8000/ /page.html` を使えます。信頼できるローカルデモだけで試してください。ネットワークと Web は実験的なカーネル内で動作します。HTTP は平文、HTTPS は明示的に拒否します。JavaScript、CSS レイアウト、画像、フォーム、Cookie、汎用ブラウザー互換性はありません。[設定、試験、制限](docs/network.md)を参照してください。
+
 ## 永続ストレージを試す
 
 ビルド後に専用データイメージを作成します。既存ファイルは上書きしません。
@@ -81,6 +102,10 @@ make test
 make test-user
 make test-storage
 make test-desktop
+make test-http
+make test-web
+make test-dns
+make test-download
 python3 scripts/test-storage-recovery.py
 ```
 
@@ -88,14 +113,15 @@ python3 scripts/test-storage-recovery.py
 
 ## 範囲と制限
 
-ACPI CPU 検出、AP 起動と並列ジョブ、物理ページ管理、プロセス別アドレス空間、タイマーによるユーザーコンテキスト切替、`int 0x80` システムコールを実装しています。対応する静的 ELF を限定されたプロセススロットで実行します。GOP デスクトップは実験段階です。既定1280×800、最大1920×1200の固定サイズ、組込み三ウィンドウで、汎用 GUI アプリ ABI はありません。
+ACPI CPU 検出、AP 起動と並列ジョブ、物理ページ管理、プロセス別アドレス空間、タイマーによるユーザーコンテキスト切替、`int 0x80` システムコールを実装しています。対応する静的 ELF を限定されたプロセススロットで実行します。GOP デスクトップは実験段階です。既定1280×800、最大1920×1200の固定サイズ、組込み四ウィンドウで、汎用 GUI アプリ ABI はありません。
 
-BloodFS は最大60項目、ファイル32 KiB、ASCII絶対パス95バイトです。チェックサムと二世代のメタデータを使い、回復時に最新変更が失われる場合があります。チェックサムは改ざん防止ではありません。認証、権限、汎用 POSIX 環境、ネットワーク、任意の Linux ELF には対応しません。分離境界は実験段階で、不信な第三者プログラムの実行には適しません。
+BloodFS は最大60項目、ファイル32 KiB、ASCII絶対パス95バイトです。チェックサムと二世代のメタデータを使い、回復時に最新変更が失われる場合があります。チェックサムは改ざん防止ではありません。認証、権限、汎用 POSIX 環境、TLS、任意の Linux ELF には対応しません。分離境界は実験段階で、不信な第三者プログラムの実行には適しません。
 
 NVMe と USB は限定実装で QEMU 上の検証です。実機、電源断耐性、一般的なコントローラー互換性は未確認です。既定 xHCI は QEMU 向けで、Intel オプションは実験的です。起動イメージとデータイメージは別です。USB へのイメージ書き込みは対象ディスクを消去するため、先に [USB の注意事項](docs/history-and-advanced.ja.md)を確認してください。プロジェクトの生成スクリプトはホストのブロックデバイスに書き込みません。
 
 ## ドキュメント
 
+- [ネットワークと Web](docs/network.md)
 - [UEFI ローダー](boot/README.md)
 - [freestanding ツールチェーン](toolchain/README.md)
 - [スクリプト](scripts/README.md)・[BloodFS と回復](scripts/BLOODFS.md)
