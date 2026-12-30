@@ -4,7 +4,7 @@
 
 ![QEMU 上の BloodOS v0.6 デスクトップ](docs/images/desktop.png)
 
-**[Blood 0.0.25](https://github.com/anomalyco/blood)** でカーネルとユーザーシェルを作る、x86-64 UEFI 向けの実験 OS です。**v0.7** はオプトインの E1000 ネットワーク、容量制限付き HTTP クライアント、Web ウィンドウを追加しています。独自のデスクトップ、Files、限定的な日本語入力を備えた Editor、ユーザーシェルに接続する Terminal も利用できます。永続 BloodFS と対応 ELF の実行も利用できます。
+**[Blood 0.0.26](https://github.com/anomalyco/blood)** でカーネルとユーザーシェルを作る、x86-64 UEFI 向けの実験 OS です。**v0.8** はオプトインの QEMU AC97 PCM 出力と Sound ウィンドウを追加しています。E1000 ネットワーク、容量制限付き HTTP クライアント、Web ウィンドウも利用できます。独自のデスクトップ、Files、限定的な日本語入力を備えた Editor、ユーザーシェルに接続する Terminal も利用できます。永続 BloodFS と対応 ELF の実行も利用できます。
 
 UEFI ローダーは独自の C、ハードウェア境界はアセンブリです。既存 OS カーネル、libc、Blood のホスト用ランタイムはリンクしません。公式 Blood コンパイラはホストで実行し、freestanding adapter が到達可能な LLVM IR を検査してホスト依存を拒否します。
 
@@ -74,6 +74,17 @@ Terminal で `net on` を実行し、Web を開き、`http://10.0.2.2:8000/` を
 
 シリアルシェルでも `netinfo`、`net on`、`net off`、`get http://10.0.2.2:8000/`、`download http://10.0.2.2:8000/ /page.html` を使えます。信頼できるローカルデモだけで試してください。ネットワークと Web は実験的なカーネル内で動作します。HTTP は平文、HTTPS は明示的に拒否します。JavaScript、CSS レイアウト、画像、フォーム、Cookie、汎用ブラウザー互換性はありません。[設定、試験、制限](docs/network.md)を参照してください。
 
+## 音声と Sound を試す
+
+```sh
+BLOOD_AUDIO=1 make run-desktop
+# シリアルシェルを使う場合: BLOOD_AUDIO=1 make run
+```
+
+上部の Sound またはドックのスピーカーアイコンから開きます。音量バー、Mute / Unmute、Test sound を操作できます。シェルでは `audio info`、`audio test`、`audio volume 0..100`、`audio mute`、`audio unmute` を使います。テストは独自の250ミリ秒の校正用トーンで、音量とミュートを反映します。設定は起動時に初期化されます。
+
+音声は既定で無効です。上記の指定で QEMU 専用ドライバーをビルド時に有効化し、起動時に AC97 を接続します。出力はホストのスピーカーではなく `build/audio.wav` に保存します。QEMU を終了して WAV を確定した後、ホストのプレーヤーで再生してください。`BLOOD_AUDIO_WAV=/absolute/path/test.wav` で保存先を変更できます。対応デバイスがなくても Sound は開け、利用不可と表示します。音楽プレーヤー、ファイルのデコード、録音、ストリーミング、実機の音声には対応しません。[設定、試験、制限（英語）](docs/audio.md)を参照してください。
+
 ## 永続ストレージを試す
 
 ビルド後に専用データイメージを作成します。既存ファイルは上書きしません。
@@ -106,6 +117,7 @@ make test-http
 make test-web
 make test-dns
 make test-download
+make test-audio
 python3 scripts/test-storage-recovery.py
 ```
 
@@ -113,7 +125,7 @@ python3 scripts/test-storage-recovery.py
 
 ## 範囲と制限
 
-ACPI CPU 検出、AP 起動と並列ジョブ、物理ページ管理、プロセス別アドレス空間、タイマーによるユーザーコンテキスト切替、`int 0x80` システムコールを実装しています。対応する静的 ELF を限定されたプロセススロットで実行します。GOP デスクトップは実験段階です。既定1280×800、最大1920×1200の固定サイズ、組込み四ウィンドウで、汎用 GUI アプリ ABI はありません。
+ACPI CPU 検出、AP 起動と並列ジョブ、物理ページ管理、プロセス別アドレス空間、タイマーによるユーザーコンテキスト切替、`int 0x80` システムコールを実装しています。対応する静的 ELF を限定されたプロセススロットで実行します。GOP デスクトップは実験段階です。既定1280×800、最大1920×1200の固定サイズ、組込み五ウィンドウで、汎用 GUI アプリ ABI はありません。
 
 BloodFS は最大60項目、ファイル32 KiB、ASCII絶対パス95バイトです。チェックサムと二世代のメタデータを使い、回復時に最新変更が失われる場合があります。チェックサムは改ざん防止ではありません。認証、権限、汎用 POSIX 環境、TLS、任意の Linux ELF には対応しません。分離境界は実験段階で、不信な第三者プログラムの実行には適しません。
 
@@ -121,6 +133,7 @@ NVMe と USB は限定実装で QEMU 上の検証です。実機、電源断耐�
 
 ## ドキュメント
 
+- [音声と Sound（英語）](docs/audio.md)
 - [ネットワークと Web](docs/network.md)
 - [UEFI ローダー](boot/README.md)
 - [freestanding ツールチェーン](toolchain/README.md)

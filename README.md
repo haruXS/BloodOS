@@ -4,7 +4,7 @@
 
 ![BloodOS v0.6 desktop in QEMU](docs/images/desktop.png)
 
-An experimental x86-64 UEFI operating system with a kernel and user shell written in **[Blood 0.0.25](https://github.com/anomalyco/blood)**. Version **0.7** adds an opt-in E1000 network stack, bounded HTTP client, and a Web window to the original graphical desktop, Files, a text editor with limited Japanese input, and a terminal backed by the user shell. Persistent BloodFS and supported ELF applications remain available.
+An experimental x86-64 UEFI operating system with a kernel and user shell written in **[Blood 0.0.26](https://github.com/anomalyco/blood)**. Version **0.8** adds opt-in QEMU AC97 PCM output and a Sound window, alongside the E1000 network stack, bounded HTTP client, and Web window to the original graphical desktop, Files, a text editor with limited Japanese input, and a terminal backed by the user shell. Persistent BloodFS and supported ELF applications remain available.
 
 BloodOS uses its own C UEFI loader and assembly hardware boundaries. It does not link an existing OS kernel, libc, or Blood’s host runtime. The official Blood compiler runs on the build host; a freestanding adapter checks the reachable LLVM IR and rejects host dependencies.
 
@@ -76,6 +76,17 @@ Open Terminal and run `net on`, then click Web. Enter `http://10.0.2.2:8000/` an
 
 The serial shell also supports `netinfo`, `net on`, `net off`, `get http://10.0.2.2:8000/`, and `download http://10.0.2.2:8000/ /page.html`. Use only trusted local demo content: networking and Web run in the experimental kernel. HTTP is plaintext; HTTPS is explicitly rejected. There is no JavaScript, CSS layout, images, forms, cookies or general browser compatibility. See [network setup, tests and limits](docs/network.md).
 
+## Try audio and Sound
+
+```sh
+BLOOD_AUDIO=1 make run-desktop
+# Or use the serial shell: BLOOD_AUDIO=1 make run
+```
+
+Open Sound from the top bar or speaker dock icon. Adjust the volume bar, toggle Mute/Unmute, and select Test sound. The shell offers `audio info`, `audio test`, `audio volume 0..100`, `audio mute`, and `audio unmute`. The test is an original 250 ms calibration tone; volume and mute apply to it. Settings reset at boot.
+
+Audio is disabled by default. This opt-in enables the QEMU-only driver at build time and attaches emulated AC97 at launch. Output goes to `build/audio.wav`, never directly to host speakers; exit QEMU to finalize the WAV, then play it with a host player. `BLOOD_AUDIO_WAV=/absolute/path/test.wav` selects another output. The Sound window remains available without a supported device and explains that audio is unavailable. There is no music player, file decoding, recording, streaming, or real-hardware audio support. See [audio setup, tests and limits](docs/audio.md).
+
 ## Try persistent storage
 
 Create a new dedicated data image after building. The image creator refuses to overwrite an existing file.
@@ -108,6 +119,7 @@ make test-http
 make test-web
 make test-dns
 make test-download
+make test-audio
 python3 scripts/test-storage-recovery.py
 ```
 
@@ -115,7 +127,7 @@ These cover dependency and IR auditing, UEFI boot, user protection checks, persi
 
 ## Scope and limits
 
-BloodOS includes ACPI CPU discovery, AP startup and parallel jobs, physical page allocation, separate user address spaces, timer-driven user context switching, and `int 0x80` system calls. Supported static ELF apps run in limited process slots. The fixed-size GOP desktop is experimental (1280×800 by default, maximum 1920×1200), with four built-in windows and no general GUI application ABI.
+BloodOS includes ACPI CPU discovery, AP startup and parallel jobs, physical page allocation, separate user address spaces, timer-driven user context switching, and `int 0x80` system calls. Supported static ELF apps run in limited process slots. The fixed-size GOP desktop is experimental (1280×800 by default, maximum 1920×1200), with five built-in windows and no general GUI application ABI.
 
 BloodFS supports up to 60 entries, 32 KiB files, and 95-byte ASCII absolute paths. It uses checksums and two metadata generations; recovery may discard the latest change. Checksums detect corruption, not tampering. There are no credentials, permissions, general POSIX environment, TLS, or arbitrary Linux ELF support. The isolation boundary is experimental and unsuitable for untrusted third-party programs.
 
@@ -123,6 +135,7 @@ NVMe and USB support are limited and tested in QEMU. Real hardware, power-loss d
 
 ## Documentation
 
+- [Audio and Sound](docs/audio.md)
 - [Network and Web](docs/network.md)
 - [UEFI loader](boot/README.md)
 - [Freestanding Blood toolchain](toolchain/README.md)

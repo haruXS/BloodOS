@@ -22,9 +22,9 @@ def disk_file(path, name):
     raise AssertionError('saved GUI file absent')
 
 class VM:
-    def __init__(self, td, disk, boot):
+    def __init__(self, td, disk, boot, serial_ready=False):
         self.path=str(td/f'qmp{boot}'); self.log=open(ROOT/f'build/logs/desktop-{boot}.log','wb')
-        self.p=subprocess.Popen(['scripts/run-qemu.sh','-device','qemu-xhci,id=xhci','-device','usb-kbd,bus=xhci.0','-device','usb-mouse,bus=xhci.0','-qmp',f'unix:{self.path},server=on,wait=off'],stdout=self.log,stderr=subprocess.STDOUT,env=dict(os.environ,CPUS='1',DATA_IMAGE=str(disk),SERIAL_BACKEND='none'),start_new_session=True)
+        self.p=subprocess.Popen(['scripts/run-qemu.sh','-device','qemu-xhci,id=xhci','-device','usb-kbd,bus=xhci.0','-device','usb-mouse,bus=xhci.0','-qmp',f'unix:{self.path},server=on,wait=off'],stdout=self.log,stderr=subprocess.STDOUT,env=dict(os.environ,CPUS='1',DATA_IMAGE=str(disk),SERIAL_BACKEND=f'file:{td / "serial.log"}' if serial_ready else 'none'),start_new_session=True)
         end=time.monotonic()+40
         while True:
             try:self.s=socket.socket(socket.AF_UNIX);self.s.connect(self.path);break
@@ -33,7 +33,14 @@ class VM:
                 time.sleep(.1)
         self.s.settimeout(40)
         self.f=self.s.makefile('rwb',buffering=0);self.f.readline();self.q('qmp_capabilities');self.x,self.y=640,400
-        time.sleep(14)
+        if serial_ready:
+            deadline=time.monotonic()+90
+            serial=td/'serial.log'
+            while not serial.exists() or b'blood> ' not in serial.read_bytes():
+                if self.p.poll() is not None:raise RuntimeError('QEMU exited before shell readiness')
+                if time.monotonic()>deadline:raise RuntimeError('shell readiness timeout')
+                time.sleep(.1)
+        else:time.sleep(14)
         self.type('desktop');self.key('ret');time.sleep(3)
     def q(self,c,a=None):
         self.f.write((json.dumps({'execute':c,'arguments':a or {}})+'\n').encode())

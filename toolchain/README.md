@@ -1,10 +1,39 @@
 # Blood compiler boundary
 
-BloodOS pins the authentic anomalyco/blood release **0.0.25**. `bootstrap.sh`
+BloodOS pins the authentic anomalyco/blood release **0.0.26**. `bootstrap.sh`
 downloads its Linux x86-64 compiler into `/tmp/blood-toolchain` and verifies the
-archive against SHA-256 `0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84`.
+archive against SHA-256 `48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6`.
+The extracted compiler SHA-256 is `f6f1c44da629d35f7fc79dfb3fe16bbc4ed8aaeaba0877659229b579e2413f40`.
+Bootstrap verifies this hash before accepting a cached compiler and after extraction,
+before executing it. A mismatched cache is replaced from the verified archive.
 The compiler is a host build tool and is never included in the boot image.
-Source reference: https://github.com/anomalyco/blood/tree/v0.0.25
+Source reference: https://github.com/anomalyco/blood/tree/v0.0.26
+
+The upstream [v0.0.26 release](https://github.com/anomalyco/blood/releases/tag/v0.0.26)
+is an early pre-alpha with no backward-compatibility guarantee before 1.0.
+Its MIT license and exact attribution are retained in
+[Blood-v0.0.26-MIT.txt](../licenses/Blood-v0.0.26-MIT.txt); see
+[third-party notices](../THIRD_PARTY_NOTICES.md) for the distribution boundary.
+
+## Upgrading from 0.0.25
+
+Rerun `./toolchain/bootstrap.sh` to replace the cached compiler with the pinned
+0.0.26 binary, including when `BLOOD_TOOLCHAIN` selects a custom directory. Rebuild
+all kernel, shell and application outputs and run `make audit` and the relevant
+QEMU regressions before relying on the new artifacts. The pin identifies the
+supported build input; it does not establish compatibility for other Blood
+versions or previously built artifacts.
+
+Upstream's release notes link the migration guide and API diff. In particular,
+`{ CONST }` in struct/variant patterns now always binds a local; write
+`{ CONST: CONST }` to match a constant or unit variant. Package dependency rules,
+C extern validation and compiler cache/ABI versions also changed. Review source
+semantics as well as compilation: successful IR export alone cannot detect a
+silent pattern change. Upstream's package-update/rewrite instructions are for
+Blood package migrations; they do not replace BloodOS's pinned bootstrap or its
+freestanding audit.
+
+## Freestanding boundary
 
 Upstream supports Linux LLVM IR export, not a freestanding kernel target.
 `build-kernel.sh` requests `--emit ir` with generic x86-64 CPU settings.

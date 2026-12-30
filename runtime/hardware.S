@@ -761,3 +761,18 @@ hw_net_arena: lea net_arena(%rip),%rax; ret
 .section .bss
 .balign 4096
 net_arena: .skip 262144
+
+.section .text
+.global hw_out16
+hw_out16: mov %di,%dx; mov %si,%ax; out %ax,%dx; ret
+.global hw_in16
+hw_in16: mov %di,%dx; xor %eax,%eax; in %dx,%ax; ret
+.global hw_out32
+hw_out32: mov %di,%dx; mov %esi,%eax; out %eax,%dx; ret
+.global hw_in32
+hw_in32: mov %di,%dx; in %dx,%eax; ret
+.global hw_audio_arena
+hw_audio_arena: lea audio_arena(%rip),%rax; ret
+.section .bss
+.balign 4096
+audio_arena: .skip 65536

@@ -1,10 +1,10 @@
-# Desktop v0.7: operation, persistence and limits
+# Desktop v0.8: operation, persistence and limits
 
 `make run-desktop` builds and boots the real BloodOS kernel with a QEMU USB keyboard and relative mouse. The launcher waits for the user shell and enters `desktop`. Its default VNC endpoint is `127.0.0.1:5901` (QEMU notation `127.0.0.1:1`). It is unauthenticated and unencrypted; retain the loopback binding. `DESKTOP_VNC` overrides the address; `QEMU_DISPLAY=gtk` selects a local display instead when supported. Ctrl-C stops QEMU. Escape leaves GUI mode and returns to the console.
 
-The desktop uses original Blood framebuffer rendering and window management, with Files, Editor, Terminal and Web. See [network and Web](network.md) for the opt-in local HTTP demo. Click the dock to open or restore a window, click a window to focus, drag the title bar, and use `_` / `X` to minimize / close. Window geometry is fixed except for movement. The default screen is 1280×800 and supported framebuffer bounds are at most 1920×1200. There is no accelerated graphics, arbitrary window resizing, general GUI application ABI, network desktop service, or host desktop integration.
+The desktop uses original Blood framebuffer rendering and window management, with five built-in windows: Files, Editor, Terminal, Web and Sound. See [network and Web](network.md) for the opt-in local HTTP demo and [audio and Sound](audio.md) for QEMU WAV capture. Click the dock to open or restore a window, click a window to focus, drag the title bar, and use `_` / `X` to minimize / close. Window geometry is fixed except for movement. The default screen is 1280×800 and supported framebuffer bounds are at most 1920×1200. There is no accelerated graphics, arbitrary window resizing, general GUI application ABI, network desktop service, or host desktop integration.
 
-The compositor, window manager, Files and Editor run in **kernel mode**. They are trusted parts of the kernel, not isolated GUI user processes. Terminal forwards input to and displays output from the existing **ring-3 user shell** and its syscall path. A GUI screenshot does not demonstrate application isolation. The experimental user process boundary is unsuitable for untrusted programs.
+The compositor, window manager, Files, Editor, Web and Sound run in **kernel mode**. They are trusted parts of the kernel, not isolated GUI user processes. Terminal forwards input to and displays output from the existing **ring-3 user shell** and its syscall path. A GUI screenshot does not demonstrate application isolation. The experimental user process boundary is unsuitable for untrusted programs.
 
 ## Files and Editor
 
@@ -25,3 +25,7 @@ JP ON converts a limited set of lowercase romaji syllables to hiragana. For exam
 `make test-desktop` drives actual emulated USB input, enters Japanese and ASCII text, clicks GUI Save, verifies exact UTF-8 disk bytes, cold boots, reopens the document using Files and checks the editor buffer. It captures screenshots under `build/logs/`. The published screenshot is an actual QEMU capture at `docs/images/desktop.png`; it is not a mockup. This test is evidence for the exercised path, not a security proof or a guarantee for every controller, input sequence or storage failure.
 
 日本語の制約: GUI はカーネルモードで、Terminal のシェルだけが既存の ring-3 経路を使います。JP ON は限定的なローマ字ひらがな変換であり、漢字変換や汎用 IME ではありません。未対応文字の表示は代替枠です。パスは ASCII のみ、ファイルは32 KiBまでです。文書を永続化するには明示的な `DATA_IMAGE` と成功した Save が必要です。未保存内容は終了時に失われ、回復時にも最新変更を失う可能性があります。VNC は認証・暗号化がないためループバックを維持してください。実機動作、安全な分離、電源断耐性は保証されません。
+
+## Sound
+
+Open Sound with the top-bar Sound button or speaker dock icon. With `BLOOD_AUDIO=1 make run-desktop`, it offers a volume bar (0..100), Mute/Unmute and Test sound. Tests use the current volume and mute; output is captured to `build/audio.wav` and finalized when QEMU exits, rather than played through host speakers. Without supported hardware, the window explains that audio is unavailable and hides playback controls. Settings reset on reboot. Playback is synchronous and briefly blocks desktop interaction. See [audio setup, verification and limits](audio.md).

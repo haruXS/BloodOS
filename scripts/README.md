@@ -33,8 +33,7 @@ Screen state occupies scratch offsets160..216; x2APIC selection occupies224.
 PCI checks: `python3 scripts/test-pci.py` injects QEMU xHCI, e1000, HDA and NVMe
 and verifies inventory alongside VGA and SATA. The Blood enumerator follows PCI
 bridges from bus0, reads configuration through CF8/CFC, and never writes device
-configuration or BARs. Vendor/device identifiers are decimal. This is inventory,
-not GPU/NVMe/network/audio/USB device driver support.
+configuration or BARs. Vendor/device identifiers are decimal. This test checks inventory only; device drivers have separate opt-ins and regressions.
 
 `python3 scripts/test-cursor.py` boots two real QEMU instances with USB keyboard,
 USB relative mouse and `SERIAL_BACKEND=none`. It checks signed motion, all four
@@ -85,3 +84,9 @@ so the guest rejection path can be exercised.
 ## v0.7 local networking
 
 `BLOOD_NET=1 make run` or `BLOOD_NET=1 make run-desktop` attaches QEMU E1000 user networking; the guest starts offline until `net on` or Web Online. Defaults have no NIC. `python3 scripts/test-web.py --serve` serves a loopback demo (host `http://127.0.0.1:8000/`, guest `http://10.0.2.2:8000/`). Use trusted local content only. See [network setup and limits](../docs/network.md) for HTTP-only behavior and commands. `make test-http test-web test-dns test-download` runs local integration checks; keep port 8000 free for test-web.
+
+## v0.8 QEMU audio
+
+`BLOOD_AUDIO=1 make run` or `BLOOD_AUDIO=1 make run-desktop` enables the QEMU AC97 driver and captures output to `build/audio.wav`. Set `BLOOD_AUDIO_WAV` to an alternate regular output path (without commas or newlines); QEMU finalizes the WAV when it exits. The launcher uses the WAV backend and does not open host speakers. Run `audio info`, `audio volume 100`, `audio unmute`, then `audio test`, or open the Sound window and use its equivalent controls. Defaults have no audio device and a disabled driver.
+
+`BLOOD_AUDIO_QEMU=1 make all` explicitly builds driver support without launching; `BLOOD_AUDIO=1 ./scripts/run-qemu.sh` only attaches the device and needs that enabled build already present. The make flag stamp rebuilds the kernel when the setting changes. `make test-audio` builds with driver support, boots real QEMU captures at full/low/muted volume, checks PCM amplitude, and tests commands with the device absent. Logs and retained WAV files are under `build/logs/audio-*`; `AUDIO_TIMEOUT` overrides the 90-second per-guest deadline. Python's standard library is sufficient. See [audio setup and limits](../docs/audio.md).

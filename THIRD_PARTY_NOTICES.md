@@ -2,13 +2,13 @@
 
 This document records third-party tools used to build and test BloodOS. It does not grant a license to BloodOS itself or assert ownership of third-party software.
 
-## Blood compiler 0.0.25
+## Blood compiler 0.0.26
 
-BloodOS uses [anomalyco/blood](https://github.com/anomalyco/blood), release [v0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25), as a host compiler. The upstream tag resolves to `427981f4d5a53da52eaa1f70b75170bd23c2de46`.
+BloodOS uses [anomalyco/blood](https://github.com/anomalyco/blood), release [v0.0.26](https://github.com/anomalyco/blood/releases/tag/v0.0.26), as a host compiler. The upstream tag resolves to `5e39bf1df33b6f948a10ad29dc8060682bf0233d`.
 
-The [LICENSE at the pinned tag](https://github.com/anomalyco/blood/blob/v0.0.25/LICENSE) is the **MIT License**, with the exact attribution **Copyright (c) 2026 Anomaly**. Its complete, unmodified text is retained in [licenses/Blood-v0.0.25-MIT.txt](licenses/Blood-v0.0.25-MIT.txt). This conclusion is specific to this upstream tag; it does not substitute a license from another Blood project or revision.
+The [LICENSE at the pinned tag](https://github.com/anomalyco/blood/blob/v0.0.26/LICENSE) is the **MIT License**, with the exact attribution **Copyright (c) 2026 Anomaly**. Its complete, unmodified text is retained in [licenses/Blood-v0.0.26-MIT.txt](licenses/Blood-v0.0.26-MIT.txt). This conclusion is specific to this upstream tag; it does not substitute a license from another Blood project or revision.
 
-`toolchain/bootstrap.sh` downloads the official `blood-0.0.25-linux-x86_64.tar.gz` release asset and pins SHA-256 `0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84`. The compiler is downloaded outside the source tree. Its binary and its bundled dependencies are not copied into the BloodOS boot or USB image. Redistributing the compiler itself requires preserving its own accompanying third-party notices as well as the MIT notice; this repository does not purport to replace that distribution's notices.
+`toolchain/bootstrap.sh` downloads the official `blood-0.0.26-linux-x86_64.tar.gz` release asset and pins SHA-256 `48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6`. The compiler is downloaded outside the source tree. Its binary and its bundled dependencies are not copied into the BloodOS boot or USB image. Redistributing the compiler itself requires preserving its own accompanying third-party notices as well as the MIT notice; this repository does not purport to replace that distribution's notices.
 
 ## Scope of the generated image
 

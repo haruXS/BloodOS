@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Project-owned, fail-closed adapter for Blood 0.0.25 bootstrap LLVM IR.
+"""Project-owned, fail-closed adapter for Blood 0.0.26 bootstrap LLVM IR.
 Keep compiler-generated kernel bodies; do not link Blood's hosted runtime.
 The public C wrapper becomes a direct call to the compiler's fastcc body.
 """

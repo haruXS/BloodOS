@@ -27,7 +27,7 @@ os.environ['BLOOD_NET']='1'
 (root/'build/logs').mkdir(exist_ok=True)
 with tempfile.TemporaryDirectory() as tmp:
  td=pathlib.Path(tmp);disk=td/'data.img';subprocess.run(['python3','scripts/make-data.py',str(disk)],check=True)
- vm=ns['VM'](td,disk,'web')
+ vm=ns['VM'](td,disk,'web',serial_ready=True)
  try:
   vm.click(776,758);time.sleep(1)
   vm.click(818,205);vm.key('ret');time.sleep(4)

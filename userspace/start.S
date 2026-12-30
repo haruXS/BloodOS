@@ -153,3 +153,5 @@ hw_user_desktop:
  mov $14,%rax
  int $0x80
  ret
+.global hw_user_audio
+hw_user_audio: mov $15,%eax; int $0x80; ret

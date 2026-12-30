@@ -7,7 +7,7 @@ TOOLS=${TOOLS:-${BLOOD_TOOLS:-${BLOOD_TOOL_CACHE:-/tmp/blood-tools}/root}}
 export LD_LIBRARY_PATH="$TOOLS/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 CLANG=${CLANG:-$TOOLS/usr/bin/clang-19}
 mkdir -p build
-(cd userspace && BLOOD_CPU=generic "$BLOOD_TOOLCHAIN/blood" build --emit ir -o ../build/user-ir)
+(cd userspace && env -u BLOOD_TOOLCHAIN BLOOD_CPU=generic "$BLOOD_TOOLCHAIN/blood" build --emit ir -o ../build/user-ir)
 python3 toolchain/freestanding.py build/user-ir build/user.ll --exports user_main
 "$CLANG" --target=x86_64-none-elf -ffreestanding -fno-stack-protector -fno-pic -mno-red-zone -ffunction-sections -fdata-sections -O2 -c build/user.ll -o build/user.o
 "$CLANG" --target=x86_64-none-elf -c userspace/start.S -o build/user-start.o
@@ -19,7 +19,7 @@ mkdir -p build/apps
 for app in userspace/apps/*; do
  [ -d "$app" ] || continue
  name=$(basename "$app")
- (cd "$app" && BLOOD_CPU=generic "$BLOOD_TOOLCHAIN/blood" build --emit ir -o "../../../build/apps/$name-ir")
+ (cd "$app" && env -u BLOOD_TOOLCHAIN BLOOD_CPU=generic "$BLOOD_TOOLCHAIN/blood" build --emit ir -o "../../../build/apps/$name-ir")
  python3 toolchain/freestanding.py "build/apps/$name-ir" "build/apps/$name.ll" --exports app_main
  "$CLANG" --target=x86_64-none-elf -ffreestanding -fno-stack-protector -fno-pic -mno-red-zone -O2 -c "build/apps/$name.ll" -o "build/apps/$name.o"
  "$CLANG" --target=x86_64-none-elf -c userspace/app-start.S -o build/apps/start.o

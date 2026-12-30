@@ -1,6 +1,6 @@
 # BloodOS
 
-Blood 0.0.25 でカーネルとユーザーシェルを作る、x86-64 UEFI 向けの実験 OS です。既存 OS カーネル、libc、Blood のホスト用ランタイムはリンクしません。UEFI ローダーはプロジェクト独自の C、CPU・割込み・入出力の境界は独自のアセンブリです。「全コードが Blood」という意味ではありません。
+Blood 0.0.26 でカーネルとユーザーシェルを作る、x86-64 UEFI 向けの実験 OS です。既存 OS カーネル、libc、Blood のホスト用ランタイムはリンクしません。UEFI ローダーはプロジェクト独自の C、CPU・割込み・入出力の境界は独自のアセンブリです。「全コードが Blood」という意味ではありません。
 
 Blood コンパイラ自体は公式リリースを利用するホスト側のビルドツールです。公式コンパイラが出力する LLVM IR から到達可能な関数を抽出し、独自の [freestanding adapter](../toolchain/freestanding.py) がホスト依存を拒否します。コンパイラ、LLVM、QEMU、OVMF は OS イメージに同梱しません。境界の詳細は [toolchain/README.md](../toolchain/README.md) と [boot/README.md](../boot/README.md) を参照してください。
 

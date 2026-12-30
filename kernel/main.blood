@@ -2,6 +2,11 @@ namespace bloodos
 
 // The only machine operations are imported. Boot, ACPI, SMP and shell policy are Blood.
 extern service Hw {
+ fn audiobase() -> u64 = "hw_audio_arena"
+ fn out16(port:u64,value:u64) = "hw_out16"
+ fn in16(port:u64)->u64 = "hw_in16"
+ fn out32(port:u64,value:u64) = "hw_out32"
+ fn in32(port:u64)->u64 = "hw_in32"
  fn netbase() -> u64 = "hw_net_arena"
  fn desktop() -> u64 = "hw_desktop_arena"
  fn deskapps() -> u64 = "hw_deskapps_arena"
@@ -804,6 +809,7 @@ pub fn kernel_syscall(n: u64, a: u64, b: u64, c: u64) -> u64 {
  provide { Hw } {
  let app=Hw.r64(Hw.procbase()+rd(112)*64+40) != 0
  if app && n != 1 && n != 9 { return 0xffffffffffffffff }
+ if n == 15 { return audio_command(a,b) }
  if n == 14 { return desktop_start() }
  if n == 11 {
  let archive=Hw.apparchive(); let total=Hw.apparchivesize(); let at=0u64
@@ -945,6 +951,7 @@ pub fn kernel_main(info: u64) {
  for index in 0..rd(24) { let id = Hw.r64(0x9200+index*8); if id != Hw.apicid() { startcpu(id) } }
  delay()
  provide { Usb } { xhci_init() }
+ let audio=audio_init()
  let network=net_init()
  let mounted=fs_init(); Hw.text([66u8,76,79,79,68,70,83,32]); number(if mounted { 1u64 } else { 0u64 }); if mounted { Hw.text([32u8,109,111,117,110,116,101,100]) } else { Hw.text([32u8,117,110,97,118,97,105,108,97,98,108,101]) }; nl()
  initusermode()

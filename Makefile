@@ -1,4 +1,6 @@
 SHELL := /bin/bash
+BLOOD_AUDIO_QEMU ?= $(if $(filter 1,$(BLOOD_AUDIO)),1,0)
+export BLOOD_AUDIO_QEMU
 TOOLS ?= $(if $(BLOOD_TOOLS),$(BLOOD_TOOLS),$(if $(BLOOD_TOOL_CACHE),$(BLOOD_TOOL_CACHE),/tmp/blood-tools)/root)
 export TOOLS
 export LD_LIBRARY_PATH := $(TOOLS)/usr/lib/x86_64-linux-gnu$(if $(LD_LIBRARY_PATH),:$(LD_LIBRARY_PATH))
@@ -22,7 +24,7 @@ test: all
 clean:
 	rm -rf build build-ir
 
-build/kernel.o: kernel/web.blood kernel/ethernet.blood kernel/http.blood kernel/graphics.blood kernel/desktop.blood kernel/desktop-apps.blood kernel/main.blood kernel/xhci.blood kernel/nvme.blood kernel/bloodfs.blood package.blood toolchain/freestanding.py toolchain/build-kernel.sh
+build/kernel.o: kernel/audio.blood kernel/web.blood kernel/ethernet.blood kernel/http.blood kernel/graphics.blood kernel/desktop.blood kernel/desktop-apps.blood kernel/main.blood kernel/xhci.blood kernel/nvme.blood kernel/bloodfs.blood package.blood toolchain/freestanding.py toolchain/build-kernel.sh toolchain/bootstrap.sh
 	./toolchain/build-kernel.sh
 build/hardware.o: runtime/hardware.S
 	mkdir -p build
@@ -30,7 +32,7 @@ build/hardware.o: runtime/hardware.S
 build/kernel.elf: build/kernel.o build/hardware.o build/user-image.o kernel/linker.ld
 	$(TOOLS)/usr/bin/ld.lld-19 -nostdlib --gc-sections -T kernel/linker.ld -o $@ build/hardware.o build/kernel.o build/user-image.o
 
-build/user.bin: $(wildcard userspace/apps/*/*) userspace/app-start.S userspace/app.ld toolchain/archive-apps.py userspace/main.blood userspace/start.S userspace/package.blood userspace/linker.ld toolchain/build-user.sh toolchain/freestanding.py
+build/user.bin: $(wildcard userspace/apps/*/*) userspace/app-start.S userspace/app.ld toolchain/archive-apps.py userspace/main.blood userspace/start.S userspace/package.blood userspace/linker.ld toolchain/build-user.sh toolchain/freestanding.py toolchain/bootstrap.sh
 	./toolchain/build-user.sh
 build/user-image.o: userspace/image.S build/user.bin
 	$(CLANG) --target=x86_64-none-elf -c $< -o $@
@@ -111,3 +113,18 @@ test-web: all
 	python3 scripts/test-web.py
 test-dns: all
 	python3 scripts/test-dns.py
+
+.PHONY: test-audio
+test-audio:
+	$(MAKE) BLOOD_AUDIO_QEMU=1 all
+	python3 scripts/test-audio.py
+
+.PHONY: test-audio-gui
+test-audio-gui:
+	$(MAKE) BLOOD_AUDIO_QEMU=1 all
+	python3 scripts/test-audio-gui.py
+
+# Audio opt-in is part of the kernel configuration and must invalidate its object.
+build/audio-flag: FORCE
+	@mkdir -p build; test -f $@ && test "$$(cat $@ 2>/dev/null)" = "$(BLOOD_AUDIO_QEMU)" || printf "%s" "$(BLOOD_AUDIO_QEMU)" > $@
+build/kernel.o: build/audio-flag

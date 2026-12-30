@@ -1,0 +1,93 @@
+// Original Blood AC97 PCM output. Only opted-in QEMU 8086:2415 is supported.
+// State, one descriptor and 12000 stereo frames are reserved in kernel BSS.
+@overflow(wrap)
+fn audior(i:u64)->u64 needs {Hw} {Hw.r64(Hw.audiobase()+i*8)}
+@overflow(wrap)
+fn audiow(i:u64,v:u64) needs {Hw} {Hw.w64(Hw.audiobase()+i*8,v)}
+@overflow(wrap)
+fn audio_mix() needs {Hw} {
+ // Apply linear gain while filling PCM; codec master supplies hardware mute.
+ let value=0u64
+ if audior(4)!=0 {value=value|32768}
+ Hw.out16(audior(1)+2,value);Hw.out16(audior(1)+24,0)
+}
+@overflow(wrap)
+fn audio_init()->bool needs {Hw} {
+ for i in 0..8192u64 {Hw.w64(Hw.audiobase()+i*8,0)}
+ audiow(3,70)
+ if !audio_qemu_enabled() {return false}
+ if Hw.cpuid(1,0,2)&(1u64<<31)==0 {return false}
+ let address=0u64
+ for d in 0..32u64 {for f in 0..8u64 {let p=0x80000000u64|(d<<11)|(f<<8);if Hw.pciread(p)==0x24158086 {address=p}}}
+ if address==0 {return false}
+ let codec=Hw.pciread(address+16);let bus=Hw.pciread(address+20)
+ if codec&1==0 || bus&1==0 {return false}
+ codec=codec&65532;bus=bus&65532
+ if codec<256 || codec>65280 || bus<256 || bus>65472 || Hw.audiobase()+65536>0x100000000 {return false}
+ Hw.pciwrite(address+4,(Hw.pciread(address+4)&65535)|5)
+ audiow(1,codec);audiow(2,bus);audiow(7,address)
+ // Warm reset AC-link, bounded wait for primary codec ready.
+ Hw.out32(bus+44,Hw.in32(bus+44)|2)
+ let tries=0u64
+ while Hw.in32(bus+48)&256==0 && tries<1000000 {Hw.pause();tries+=1}
+ if Hw.in32(bus+48)&256==0 {audiow(5,1);return false}
+ Hw.out(bus+27,0);Hw.out(bus+27,2)
+ tries=0
+ while Hw.input(bus+27)&2!=0 && tries<100000 {Hw.pause();tries+=1}
+ if Hw.input(bus+27)&2!=0 {audiow(5,1);return false}
+ // Fixed 48 kHz codec default; disable variable-rate audio if exposed.
+ Hw.out16(codec+42,Hw.in16(codec+42)&65534)
+ audio_mix();audiow(0,1);true
+}
+@overflow(wrap)
+fn audio_tone()->u64 needs {Hw} {
+ if audior(0)==0 {return 0xffffffffffffffff}
+ let bus=audior(2);let data=Hw.audiobase()+4096;let descriptor=Hw.audiobase()+256
+ // A synthetic 1 kHz square calibration tone, 250 ms, signed 16-bit stereo.
+ for i in 0..12000u64 {let amplitude=6000*audior(3)/100;let sample=if i%48<24 {amplitude}else{(65536-amplitude)&65535};Hw.w32(data+i*4,sample|(sample<<16))}
+ Hw.out(bus+27,0);Hw.out(bus+27,2)
+ let tries=0u64
+ while Hw.input(bus+27)&2!=0 && tries<100000 {Hw.pause();tries+=1}
+ if Hw.input(bus+27)&2!=0 {Hw.pciwrite(audior(7)+4,(Hw.pciread(audior(7)+4)&65535)&65531);audiow(5,1);audiow(0,0);return 0xfffffffffffffffe}
+ Hw.w32(descriptor,data);Hw.w32(descriptor+4,24000)
+ Hw.out16(bus+22,28);Hw.out32(bus+16,descriptor);Hw.out(bus+21,0);Hw.fence();Hw.out(bus+27,1)
+ // PIT channel 2 supplies a CPU-speed-independent ~1 second deadline.
+ let control=Hw.input(0x61)&252;Hw.out(0x61,control);Hw.out(0x43,176);Hw.out(0x42,255);Hw.out(0x42,255);Hw.out(0x61,control|1)
+ let periods=0u64;let spins=0u64;let done=false
+ while periods<20 && spins<100000000 && !done {
+ let status=Hw.in16(bus+22)
+ if status&16!=0 {periods=20}
+ else if status&4!=0 {done=true}
+ if Hw.input(0x61)&32!=0 {periods+=1;Hw.out(0x61,control);Hw.out(0x42,255);Hw.out(0x42,255);Hw.out(0x61,control|1)}
+ Hw.pause();spins+=1
+ }
+ Hw.out(0x61,control);Hw.out(bus+27,0);Hw.fence()
+ if !done {
+ // Disable PCI bus mastering before quarantining the arena on timeout.
+ Hw.pciwrite(audior(7)+4,(Hw.pciread(audior(7)+4)&65535)&65531)
+ audiow(0,0);audiow(5,audior(5)+1)
+ Hw.text([65u8,85,68,73,79,32,116,105,109,101,111,117,116,13,10]);return 0xfffffffffffffffe
+ }
+ audiow(6,audior(6)+1)
+ Hw.text([65u8,85,68,73,79,32,116,101,115,116,32,111,107,13,10]);0
+}
+@overflow(wrap)
+fn audio_command(op:u64,value:u64)->u64 needs {Hw} {
+ if op==0 {
+ Hw.text([65u8,85,68,73,79,32])
+ if audior(0)!=0 {Hw.text([114u8,101,97,100,121,32,65,67,57,55,32,52,56,48,48,48,72,122,32,115,116,101,114,101,111,32,115,49,54])}
+ else if !audio_qemu_enabled() {Hw.text([100u8,105,115,97,98,108,101,100])}else{Hw.text([97u8,98,115,101,110,116])}
+ Hw.text([32u8,118,111,108,117,109,101,61]);number(audior(3));Hw.text([32u8,109,117,116,101,61]);number(audior(4));Hw.text([32u8,112,108,97,121,115,61]);number(audior(6));Hw.text([32u8,101,114,114,111,114,115,61]);number(audior(5));nl();return 0
+ }
+ if audior(0)==0 {Hw.text([65u8,85,68,73,79,32,117,110,97,118,97,105,108,97,98,108,101,13,10]);return 0xffffffffffffffff}
+ if op==1 {return audio_tone()}
+ if op==2 && value<=100 {audiow(3,value);audio_mix();return 0}
+ if op==3 && value<=1 {audiow(4,value);audio_mix();return 0}
+ 0xffffffffffffffff
+}
+@overflow(wrap)
+fn audio_present()->u64 needs {Hw} {audior(0)}
+@overflow(wrap)
+fn audio_volume()->u64 needs {Hw} {audior(3)}
+@overflow(wrap)
+fn audio_muted()->u64 needs {Hw} {audior(4)}
