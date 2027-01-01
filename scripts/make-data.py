@@ -32,10 +32,19 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('output',nargs='?',default='build/data.img')
     parser.add_argument('--hello',default='build/apps/hello.elf')
+    parser.add_argument('--seed', action='append', default=[], metavar='/GUEST/PATH=HOST_FILE', help='seed a file on this NEW disk; repeat as needed (32768 bytes maximum)')
     args=parser.parse_args()
     hello=Path(args.hello).read_bytes()
     if hello[:4]!=b'\x7fELF': raise SystemExit('seed hello is not an ELF executable')
     entries=[('/bin',1,b''),('/bin/hello',2,hello),('/readme',2,b'BloodOS persistent BloodFS volume. Try mkdir /notes and write /notes/hello your text.\n')]
+    for spec in args.seed:
+        if '=' not in spec: parser.error('--seed requires /GUEST/PATH=HOST_FILE')
+        guest,host=spec.split('=',1)
+        if len(entries) >= 60: parser.error('BloodFS supports at most 60 entries')
+        with Path(host).open('rb') as source:
+            data=source.read(32769)
+        if len(data)>32768: parser.error('seed file exceeds 32768 bytes')
+        entries.append((guest,2,data))
     meta=snapshot(entries,1)
     table=bytearray(16384)
     struct.pack_into('<16s16sQQQ',table,0,TYPE,uuid.uuid4().bytes_le,START,END,0)
@@ -57,5 +66,5 @@ def main():
             f.flush(); os.fsync(f.fileno())
     except BaseException:
         os.unlink(args.output); raise
-    print(f'Created {args.output}: 64 MiB GPT BloodFS, seeded /bin/hello and /readme')
+    print(f'Created {args.output}: 64 MiB GPT BloodFS, seeded {len(entries)} entries')
 if __name__=='__main__': main()

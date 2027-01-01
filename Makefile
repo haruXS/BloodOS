@@ -128,3 +128,13 @@ test-audio-gui:
 build/audio-flag: FORCE
 	@mkdir -p build; test -f $@ && test "$$(cat $@ 2>/dev/null)" = "$(BLOOD_AUDIO_QEMU)" || printf "%s" "$(BLOOD_AUDIO_QEMU)" > $@
 build/kernel.o: build/audio-flag
+
+.PHONY: test-wav
+test-wav:
+	$(MAKE) BLOOD_AUDIO_QEMU=1 all
+	python3 scripts/test-wav.py
+
+.PHONY: test-wav-gui
+test-wav-gui:
+	$(MAKE) BLOOD_AUDIO_QEMU=1 all
+	python3 scripts/test-wav-gui.py

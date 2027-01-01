@@ -85,8 +85,23 @@ so the guest rejection path can be exercised.
 
 `BLOOD_NET=1 make run` or `BLOOD_NET=1 make run-desktop` attaches QEMU E1000 user networking; the guest starts offline until `net on` or Web Online. Defaults have no NIC. `python3 scripts/test-web.py --serve` serves a loopback demo (host `http://127.0.0.1:8000/`, guest `http://10.0.2.2:8000/`). Use trusted local content only. See [network setup and limits](../docs/network.md) for HTTP-only behavior and commands. `make test-http test-web test-dns test-download` runs local integration checks; keep port 8000 free for test-web.
 
-## v0.8 QEMU audio
+## v0.9 QEMU audio and WAV files
 
 `BLOOD_AUDIO=1 make run` or `BLOOD_AUDIO=1 make run-desktop` enables the QEMU AC97 driver and captures output to `build/audio.wav`. Set `BLOOD_AUDIO_WAV` to an alternate regular output path (without commas or newlines); QEMU finalizes the WAV when it exits. The launcher uses the WAV backend and does not open host speakers. Run `audio info`, `audio volume 100`, `audio unmute`, then `audio test`, or open the Sound window and use its equivalent controls. Defaults have no audio device and a disabled driver.
 
 `BLOOD_AUDIO_QEMU=1 make all` explicitly builds driver support without launching; `BLOOD_AUDIO=1 ./scripts/run-qemu.sh` only attaches the device and needs that enabled build already present. The make flag stamp rebuilds the kernel when the setting changes. `make test-audio` builds with driver support, boots real QEMU captures at full/low/muted volume, checks PCM amplitude, and tests commands with the device absent. Logs and retained WAV files are under `build/logs/audio-*`; `AUDIO_TIMEOUT` overrides the 90-second per-guest deadline. Python's standard library is sufficient. See [audio setup and limits](../docs/audio.md).
+
+
+`prepare-wav.py` creates a new PCM16 mono WAV, capped at 32768 bytes, from a user-provided PCM16 WAV or original nonmusical calibration noise. It never overwrites a file. Conversion averages channels, trims and linearly downsamples; it is a preview helper, without anti-alias filtering. Input supports 1..8 channels at up to 192000 Hz; output is 8000..48000 Hz and cannot exceed the input rate. Use only audio you provide:
+
+```sh
+python3 scripts/prepare-wav.py --input /path/to/your.wav --output /tmp/blood-preview.wav --rate 8000 --seconds 1
+# Or generate a nonmusical test without an input file:
+# python3 scripts/prepare-wav.py --calibration-noise --output /tmp/blood-preview.wav
+python3 scripts/make-data.py /tmp/blood-wav-data.img --seed /preview.wav=/tmp/blood-preview.wav
+DATA_IMAGE=/tmp/blood-wav-data.img BLOOD_AUDIO=1 make run-desktop
+```
+
+Build first so `build/apps/hello.elf` exists. Both outputs must be fresh paths. `--seed /GUEST/PATH=HOST_FILE` may be repeated; the new disk still includes `/bin/hello` and `/readme`. Guest files are limited to 32768 bytes and 95-byte ASCII paths; nested paths require an existing seeded directory, so use root-level paths in this demo. The helper creates a new disk; it does not import into or edit an existing image. Keep images outside `build/` to retain them across `make clean`.
+
+In the guest, run `audio play /preview.wav`, or click the file in Files and use P to replay. Accepted WAV files are uncompressed PCM16 mono/stereo at 8000..48000 Hz. `make test-wav` checks captured PCM from actual CLI playback, format conversion, malformed files, mute, volume and repeated submissions; `WAV_TIMEOUT` changes its 120-second guest deadline. `make test-wav-gui` exercises the Files playback path. See [audio setup and limits](../docs/audio.md).

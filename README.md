@@ -4,7 +4,7 @@
 
 ![BloodOS v0.6 desktop in QEMU](docs/images/desktop.png)
 
-An experimental x86-64 UEFI operating system with a kernel and user shell written in **[Blood 0.0.26](https://github.com/anomalyco/blood)**. Version **0.8** adds opt-in QEMU AC97 PCM output and a Sound window, alongside the E1000 network stack, bounded HTTP client, and Web window to the original graphical desktop, Files, a text editor with limited Japanese input, and a terminal backed by the user shell. Persistent BloodFS and supported ELF applications remain available.
+An experimental x86-64 UEFI operating system with a kernel and user shell written in **[Blood 0.0.26](https://github.com/anomalyco/blood)**. Version **0.9** adds real PCM16 WAV file playback through BloodFS, the shell and Files, with opt-in QEMU AC97 output and a Sound window, alongside the E1000 network stack, bounded HTTP client, and Web window to the original graphical desktop, Files, a text editor with limited Japanese input, and a terminal backed by the user shell. Persistent BloodFS and supported ELF applications remain available.
 
 BloodOS uses its own C UEFI loader and assembly hardware boundaries. It does not link an existing OS kernel, libc, or Blood’s host runtime. The official Blood compiler runs on the build host; a freestanding adapter checks the reachable LLVM IR and rejects host dependencies.
 
@@ -83,9 +83,9 @@ BLOOD_AUDIO=1 make run-desktop
 # Or use the serial shell: BLOOD_AUDIO=1 make run
 ```
 
-Open Sound from the top bar or speaker dock icon. Adjust the volume bar, toggle Mute/Unmute, and select Test sound. The shell offers `audio info`, `audio test`, `audio volume 0..100`, `audio mute`, and `audio unmute`. The test is an original 250 ms calibration tone; volume and mute apply to it. Settings reset at boot.
+Open Sound from the top bar or speaker dock icon. Adjust the volume bar, toggle Mute/Unmute, and select Test sound. Click a `.wav` file in Files to play it; use Play WAV (P) or P to replay the selection. The shell offers `audio play /file.wav`, `audio info`, `audio test`, `audio volume 0..100`, `audio mute`, and `audio unmute`. The test is an original 250 ms calibration tone; volume and mute apply to it. Settings reset at boot.
 
-Audio is disabled by default. This opt-in enables the QEMU-only driver at build time and attaches emulated AC97 at launch. Output goes to `build/audio.wav`, never directly to host speakers; exit QEMU to finalize the WAV, then play it with a host player. `BLOOD_AUDIO_WAV=/absolute/path/test.wav` selects another output. The Sound window remains available without a supported device and explains that audio is unavailable. There is no music player, file decoding, recording, streaming, or real-hardware audio support. See [audio setup, tests and limits](docs/audio.md).
+Audio is disabled by default. This opt-in enables the QEMU-only driver at build time and attaches emulated AC97 at launch. Output goes to `build/audio.wav`, never directly to host speakers; exit QEMU to finalize the WAV, then play it with a host player. `BLOOD_AUDIO_WAV=/absolute/path/test.wav` selects another output. The Sound window remains available without a supported device and explains that audio is unavailable. WAV playback accepts uncompressed PCM16 mono/stereo at 8000..48000 Hz, up to 32768 bytes including headers. It synchronously blocks the caller until complete (up to about two seconds at 8 kHz mono). MP3, compressed WAV, recording, streaming, playlists and real-hardware audio are unsupported. The [host preparation and fresh-disk demo](docs/audio.md#prepare-a-file-and-a-new-data-disk) explains how to supply a file. See [audio setup, tests and limits](docs/audio.md).
 
 ## Try persistent storage
 
@@ -120,6 +120,8 @@ make test-web
 make test-dns
 make test-download
 make test-audio
+make test-wav
+make test-wav-gui
 python3 scripts/test-storage-recovery.py
 ```
 

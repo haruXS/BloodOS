@@ -1,4 +1,4 @@
-# Desktop v0.8: operation, persistence and limits
+# Desktop v0.9: operation, persistence and limits
 
 `make run-desktop` builds and boots the real BloodOS kernel with a QEMU USB keyboard and relative mouse. The launcher waits for the user shell and enters `desktop`. Its default VNC endpoint is `127.0.0.1:5901` (QEMU notation `127.0.0.1:1`). It is unauthenticated and unencrypted; retain the loopback binding. `DESKTOP_VNC` overrides the address; `QEMU_DISPLAY=gtk` selects a local display instead when supported. Ctrl-C stops QEMU. Escape leaves GUI mode and returns to the console.
 
@@ -8,7 +8,7 @@ The compositor, window manager, Files, Editor, Web and Sound run in **kernel mod
 
 ## Files and Editor
 
-Files shows immediate children of the current BloodFS directory. A single click enters a directory or opens a file in Editor. UP and Backspace navigate to the parent. The listing is limited by the visible rows; the desktop does not provide a general file manager or directory creation UI. Shell commands remain available through Terminal.
+Files shows immediate children of the current BloodFS directory. A single click enters a directory, plays a `.wav` file, or opens another file in Editor. WAV detection is case-insensitive by filename suffix. Play WAV (P) and P replay the selected WAV; the footer reports completion or a specific failure. WAV playback does not replace the Editor document, its path or unsaved edits. UP and Backspace navigate to the parent. The listing is limited by the visible rows; the desktop does not provide a general file manager or directory creation UI. Shell commands remain available through Terminal.
 
 Editor is a small append-only text editor. It appends at the end, wraps lines, follows the insertion line and removes the last UTF-8 codepoint with Backspace. Click Save, Reload, New, JP ON/OFF, or the path line. Ctrl-S saves, Ctrl-O reloads, Ctrl-N creates a document and Ctrl-L edits its path. Type an ASCII absolute path and press Enter to finish. New chooses an unused `/newNN.txt` path. Reload or New first warns about unsaved edits; repeating the same operation discards them. Files refuses to replace an edited document. Closing a window retains its in-memory document, but shutting down the guest loses unsaved data. Saving under a different existing path is refused.
 
@@ -28,4 +28,4 @@ JP ON converts a limited set of lowercase romaji syllables to hiragana. For exam
 
 ## Sound
 
-Open Sound with the top-bar Sound button or speaker dock icon. With `BLOOD_AUDIO=1 make run-desktop`, it offers a volume bar (0..100), Mute/Unmute and Test sound. Tests use the current volume and mute; output is captured to `build/audio.wav` and finalized when QEMU exits, rather than played through host speakers. Without supported hardware, the window explains that audio is unavailable and hides playback controls. Settings reset on reboot. Playback is synchronous and briefly blocks desktop interaction. See [audio setup, verification and limits](audio.md).
+Open Sound with the top-bar Sound button or speaker dock icon. With `BLOOD_AUDIO=1 make run-desktop`, it offers a volume bar (0..100), Mute/Unmute and Test sound. Tests use the current volume and mute; output is captured to `build/audio.wav` and finalized when QEMU exits, rather than played through host speakers. Without supported hardware, the window explains that audio is unavailable and hides playback controls. Settings reset on reboot. Files plays actual supported PCM16 WAV files from BloodFS using the same volume and mute state. Playback is synchronous and blocks desktop interaction until the file finishes, up to about two seconds at 8 kHz mono under the 32 KiB limit. There is no pause, seek or playlist UI. See [audio setup, verification and limits](audio.md).

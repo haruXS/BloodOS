@@ -84,7 +84,7 @@ fn desktop_window(k:u64) needs { Hw } {
  gfx_rect(x+w-42,y+12,24,20,if focused {0xf8ded9}else{0xe0e7ee})
  gfx_text(x+w-35,y+16,"X",0x965f5b,1)
  gfx_rect(x,y+39,w,1,0xd3dee7)
- if k==5 {desktop_sound_draw(x+1,y+40,w-2,h-41)} else if k==4 {web_draw(x+1,y+40,w-2,h-41)} else if k<3 {apps_draw(k,x+1,y+40,w-2,h-41)} else {desktop_terminal_draw(x+1,y+40,w-2,h-41)}
+ if k==5 {desktop_sound_draw(x+1,y+40,w-2,h-41)} else if k==4 {web_draw(x+1,y+40,w-2,h-41)} else if k==1 {desktop_files_draw(x+1,y+40,w-2,h-41)} else if k==2 {apps_draw(k,x+1,y+40,w-2,h-41)} else {desktop_terminal_draw(x+1,y+40,w-2,h-41)}
 }
 @overflow(wrap)
 fn desktop_draw() needs { Hw } {
@@ -93,7 +93,7 @@ fn desktop_draw() needs { Hw } {
  gfx_text(24,13,"BLOOD",0xffffff,2)
  gfx_rect(102,11,3,17,0x5bcab9);
  gfx_text(122,15,"DESKTOP",0x9db7c7,1)
- gfx_text(gfx_width()-262,15,"USB  /  HTTP   /  v0.8",0xc7dae4,1)
+ gfx_text(gfx_width()-262,15,"USB  /  HTTP   /  v0.9",0xc7dae4,1)
  gfx_rect(gfx_width()-96,7,80,25,0x28475b)
  gfx_text(gfx_width()-80,15,"Sound",0xffffff,1)
  for k in 1..6 {if k!=ds(0) {desktop_window(k)}}
@@ -149,7 +149,7 @@ fn desktop_mouse(mx:u64,my:u64,buttons:u64) needs { Hw } {
  dw(0,0)} else {if mx>=x+w-80 {dw(k*8+2,2);
  dw(0,0)}else{dw(4,k);
  dw(6,mx-x);
- dw(7,my-y)}}} else {if k==5 {desktop_sound_mouse(mx,my,x+1,y+40)} else if k==4 {web_mouse(mx,my,x+1,y+40)} else if k<3 {apps_mouse(k,mx,my,buttons,x+1,y+40,w-2,h-41)}}
+ dw(7,my-y)}}} else {if k==5 {desktop_sound_mouse(mx,my,x+1,y+40)} else if k==4 {web_mouse(mx,my,x+1,y+40)} else if k==1 {desktop_files_mouse(mx,my,buttons,x+1,y+40,w-2,h-41)} else if k==2 {apps_mouse(k,mx,my,buttons,x+1,y+40,w-2,h-41)}}
  return
  }}}
 }
@@ -158,7 +158,7 @@ fn desktop_key(c:u64)->u64 needs { Hw } {
  if c==27 {gfx_shutdown();
  return 0}
  if ds(0)==4 {web_key(c); desktop_window(4); gfx_present(); return 0}
- if ds(0)<3 && ds(0)>0 {let focused=ds(0); apps_key(focused,c);
+ if ds(0)<3 && ds(0)>0 {let focused=ds(0); if focused==1 && (c==112 || c==80) {desktop_files_play()} else {apps_key(focused,c); if focused==1 {dw(46,0); dw(47,0)}};
  if ds(0)==focused {desktop_window(focused); gfx_present()} else {desktop_draw()};
  return 0}
  if ds(0)==3 {dw(89,1); return c}
@@ -268,3 +268,48 @@ fn desktop_start()->u64 needs { Hw } {
 }
 @overflow(wrap)
 fn desktop_enter()->u64 needs { Hw } {desktop_start()}
+
+// Files keeps WAV playback separate from the editor document and its unsaved text.
+@overflow(wrap)
+fn desktop_files_wav(e:u64)->u64 needs { Hw } {
+ if e==0 {return 0}; if Hw.r8(e)!=2 {return 0}; let n=Hw.r8(e+1)
+ if n<4 {return 0}; let p=e+32+n-4
+ if Hw.r8(p)==46 && (Hw.r8(p+1)|32)==119 && (Hw.r8(p+2)|32)==97 && (Hw.r8(p+3)|32)==118 {return 1}; 0
+}
+@overflow(wrap)
+fn desktop_files_play() needs { Hw } {
+ let e=ds(46)
+ if desktop_files_wav(e)==0 {dw(47,7); return}
+ dw(47,8); desktop_window(1); gfx_present()
+ dw(47,audio_play_path(e+32,Hw.r8(e+1))+1)
+ desktop_window(1); gfx_present()
+}
+@overflow(wrap)
+fn desktop_files_draw(x:u64,y:u64,w:u64,h:u64) needs { Hw } {
+ apps_draw(1,x,y,w,h)
+ gfx_rect(x+w-122,y+7,108,30,0xd3e8e7)
+ gfx_text(x+w-109,y+18,"Play WAV (P)",0x087f83,1)
+ gfx_rect(x,y+h-27,w,27,0xeef4f6)
+ let s=ds(47)
+ if s==0 {gfx_text(x+14,y+h-18,"Click WAV to play / Text opens in Editor / P: replay",0x637387,1)}
+ if s==1 {gfx_text(x+14,y+h-18,"WAV playback complete / P: replay",0x087f83,1)}
+ if s==2 {gfx_text(x+14,y+h-18,"Sound unavailable: no supported audio device",0xc14f43,1)}
+ if s==3 {gfx_text(x+14,y+h-18,"Invalid WAV path",0xc14f43,1)}
+ if s==4 {gfx_text(x+14,y+h-18,"Cannot read WAV from disk",0xc14f43,1)}
+ if s==5 {gfx_text(x+14,y+h-18,"Unsupported or malformed WAV (PCM required)",0xc14f43,1)}
+ if s==6 {gfx_text(x+14,y+h-18,"WAV playback failed",0xc14f43,1)}
+ if s==7 {gfx_text(x+14,y+h-18,"Click a .wav file to select and play it",0x637387,1)}
+ if s==8 {gfx_text(x+14,y+h-18,"Playing WAV...",0x087f83,1)}
+}
+@overflow(wrap)
+fn desktop_files_mouse(mx:u64,my:u64,buttons:u64,x:u64,y:u64,w:u64,h:u64) needs { Hw } {
+ if buttons&1==0 || mx<x || my<y {return}
+ let xx=mx-x; let yy=my-y
+ if yy>=7 && yy<37 && xx>=w-122 && xx<w-14 {desktop_files_play(); return}
+ if yy>=52 && yy<h-27 {
+ let row=(yy-52)/30; let e=apps_entry(row)
+ if desktop_files_wav(e)==1 {apps_set(5,row); dw(46,e); desktop_files_play(); return}
+ }
+ dw(46,0); dw(47,0)
+ apps_mouse(1,mx,my,buttons,x,y,w,h)
+}

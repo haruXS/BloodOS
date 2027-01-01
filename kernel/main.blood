@@ -809,7 +809,10 @@ pub fn kernel_syscall(n: u64, a: u64, b: u64, c: u64) -> u64 {
  provide { Hw } {
  let app=Hw.r64(Hw.procbase()+rd(112)*64+40) != 0
  if app && n != 1 && n != 9 { return 0xffffffffffffffff }
- if n == 15 { return audio_command(a,b) }
+ if n == 15 {
+ if a==5 {if c==0 || c>95 || !userrange(b,c,false) {return 2};return audio_play_path(b,c)}
+ return audio_command(a,b)
+ }
  if n == 14 { return desktop_start() }
  if n == 11 {
  let archive=Hw.apparchive(); let total=Hw.apparchivesize(); let at=0u64

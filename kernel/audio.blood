@@ -45,11 +45,19 @@ fn audio_tone()->u64 needs {Hw} {
  let bus=audior(2);let data=Hw.audiobase()+4096;let descriptor=Hw.audiobase()+256
  // A synthetic 1 kHz square calibration tone, 250 ms, signed 16-bit stereo.
  for i in 0..12000u64 {let amplitude=6000*audior(3)/100;let sample=if i%48<24 {amplitude}else{(65536-amplitude)&65535};Hw.w32(data+i*4,sample|(sample<<16))}
+ let result=audio_dma(12000)
+ if result==0 {audiow(6,audior(6)+1);Hw.text([65u8,85,68,73,79,32,116,101,115,116,32,111,107,13,10])}
+ result
+}
+@overflow(wrap)
+fn audio_dma(frames:u64)->u64 needs {Hw} {
+ if frames==0 || frames>12000 || audior(0)==0 {return 0xffffffffffffffff}
+ let bus=audior(2);let data=Hw.audiobase()+4096;let descriptor=Hw.audiobase()+256
  Hw.out(bus+27,0);Hw.out(bus+27,2)
  let tries=0u64
  while Hw.input(bus+27)&2!=0 && tries<100000 {Hw.pause();tries+=1}
  if Hw.input(bus+27)&2!=0 {Hw.pciwrite(audior(7)+4,(Hw.pciread(audior(7)+4)&65535)&65531);audiow(5,1);audiow(0,0);return 0xfffffffffffffffe}
- Hw.w32(descriptor,data);Hw.w32(descriptor+4,24000)
+ Hw.w32(descriptor,data);Hw.w32(descriptor+4,frames*2)
  Hw.out16(bus+22,28);Hw.out32(bus+16,descriptor);Hw.out(bus+21,0);Hw.fence();Hw.out(bus+27,1)
  // PIT channel 2 supplies a CPU-speed-independent ~1 second deadline.
  let control=Hw.input(0x61)&252;Hw.out(0x61,control);Hw.out(0x43,176);Hw.out(0x42,255);Hw.out(0x42,255);Hw.out(0x61,control|1)
@@ -68,8 +76,7 @@ fn audio_tone()->u64 needs {Hw} {
  audiow(0,0);audiow(5,audior(5)+1)
  Hw.text([65u8,85,68,73,79,32,116,105,109,101,111,117,116,13,10]);return 0xfffffffffffffffe
  }
- audiow(6,audior(6)+1)
- Hw.text([65u8,85,68,73,79,32,116,101,115,116,32,111,107,13,10]);0
+ 0
 }
 @overflow(wrap)
 fn audio_command(op:u64,value:u64)->u64 needs {Hw} {
@@ -91,3 +98,59 @@ fn audio_present()->u64 needs {Hw} {audior(0)}
 fn audio_volume()->u64 needs {Hw} {audior(3)}
 @overflow(wrap)
 fn audio_muted()->u64 needs {Hw} {audior(4)}
+
+// Little-endian readers avoid alignment assumptions for RIFF chunk payloads.
+@overflow(wrap)
+fn wav16(p:u64)->u64 needs {Hw} {Hw.r8(p)|(Hw.r8(p+1)<<8)}
+@overflow(wrap)
+fn wav32(p:u64)->u64 needs {Hw} {wav16(p)|(wav16(p+2)<<16)}
+@overflow(wrap)
+fn audio_sample(p:u64)->u64 needs {Hw} {
+ let v=wav16(p);let magnitude=if v<32768 {v}else{65536-v}
+ let scaled=magnitude*audior(3)/100
+ if audior(4)!=0 {return 0}
+ if v<32768 {scaled}else{(65536-scaled)&65535}
+}
+// Synchronous, bounded PCM16 WAV playback from the mounted BloodFS volume.
+// The source stays in fsdata while each at-most-250ms DMA chunk is consumed.
+@overflow(wrap)
+fn audio_play_path(path:u64,length:u64)->u64 needs {Hw} {
+ if audior(0)==0 {return 1}
+ if length==0 || length>95 || !fs_valid(path,length) {return 2}
+ let p=fs_read_ptr(path,length);if p==0 {return 3}
+ let n=fs_read_len(path,length)
+ if n<44 || n>32768 {return 4}
+ if wav32(p)!=0x46464952 || wav32(p+8)!=0x45564157 || wav32(p+4)!=n-8 {return 4}
+ let at=12u64;let format=0u64;let source=0u64;let bytes=0u64;let channels=0u64;let rate=0u64
+ while at<n {
+ if n-at<8 {return 4}
+ let tag=wav32(p+at);let size=wav32(p+at+4);at+=8
+ if size>n-at {return 4}
+ if tag==0x20746d66 {
+ if format!=0 || size!=16 {return 4}
+ format=1;channels=wav16(p+at+2);rate=wav32(p+at+4)
+ if wav16(p+at)!=1 || (channels!=1 && channels!=2) || rate<8000 || rate>48000 || wav16(p+at+14)!=16 {return 4}
+ if wav16(p+at+12)!=channels*2 || wav32(p+at+8)!=rate*channels*2 {return 4}
+ }
+ if tag==0x61746164 {if source!=0 {return 4};source=p+at;bytes=size}
+ at+=size
+ if size&1!=0 {if at>=n {return 4};at+=1}
+ }
+ if format==0 || source==0 || bytes==0 || (if channels==1 {bytes%2}else{bytes%4})!=0 {return 4}
+ let frames=if channels==1 {bytes/2}else{bytes/4};let output=0u64
+ while output*rate<frames*48000 {output+=1}
+ let emitted=0u64
+ while emitted<output {
+ let count=output-emitted;if count>12000 {count=12000}
+ for i in 0..count {
+ let index=(emitted+i)*rate/48000
+ let address=source+index*channels*2
+ let left=audio_sample(address);let right=if channels==2 {audio_sample(address+2)}else{left}
+ Hw.w32(Hw.audiobase()+4096+i*4,left|(right<<16))
+ }
+ if audio_dma(count)!=0 {return 5}
+ emitted+=count
+ }
+ audiow(6,audior(6)+1)
+ 0
+}
